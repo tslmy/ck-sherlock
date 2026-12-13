@@ -38,6 +38,40 @@ function moleculeToAtoms (species, atomsArray, ifReactant) {
 }
 
 /**
+ * Explain which atoms are unbalanced, e.g. "Left has 1 more Br; right has 2 more H".
+ * @param {Object} atomsArray element -> (left count - right count)
+ * @returns {string} empty when balanced
+ */
+export function describeImbalance (atomsArray) {
+  const parts = []
+  for (const element of Object.keys(atomsArray).sort()) {
+    const diff = atomsArray[element]
+    if (diff !== 0) {
+      parts.push(`${diff > 0 ? 'Left' : 'Right'} has ${Math.abs(diff)} more ${element}`)
+    }
+  }
+  return parts.join('; ')
+}
+
+/**
+ * Show or clear the explanation under a row's controls.
+ * @param {jQuery} row
+ * @param {string} message
+ */
+function showImbalance (row, message) {
+  const cell = row.children('td').last()
+  let note = cell.children('.invalid-feedback')
+  if (!message) {
+    note.remove()
+    return
+  }
+  if (note.length === 0) {
+    note = $('<div class="invalid-feedback d-block" role="alert"></div>').appendTo(cell)
+  }
+  note.text(message)
+}
+
+/**
  * Check if a reaction row is balanced and update its style.
  * @param {jQuery} row
  * @returns {boolean}
@@ -56,6 +90,7 @@ export function checkBalance (row) {
     (cells[0].value === cells[3].value && cells[1].value === cells[2].value)
   ) {
     row.removeClass('bg-danger-subtle bg-success-subtle')
+    showImbalance(row, '')
     return false
   } else {
     let ifBalanced = true
@@ -70,6 +105,7 @@ export function checkBalance (row) {
     } else {
       row.addClass('bg-danger-subtle').removeClass('bg-success-subtle')
     }
+    showImbalance(row, describeImbalance(atomsArray))
     return ifBalanced
   }
 }
