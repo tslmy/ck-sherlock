@@ -26,8 +26,7 @@ example. In short:
 
 An amount of 1 is a partial pressure of 1 bar. Time is rescaled per experiment so
 that half of the reaction is over at 10 time units; the charts show seconds. The
-player's reactions get their equilibrium constants from the same thermochemistry,
-and the score averages the error of each species, so radicals count.
+player's reactions get their equilibrium constants from the same thermochemistry.
 
 `tests/test_kinetics_against_cantera.py` rebuilds each such puzzle in Cantera and
 checks the equilibrium constants and the true curves.
