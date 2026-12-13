@@ -27,7 +27,7 @@
               <li>Each row is one elementary step: up to two species react to give up to two species. Pick them from the lists, or drag a species name onto a list.</li>
               <li>A row turns green when it is balanced and red when it is not. <b>Plot</b> needs at least one green row and no red ones. Untick <b>Use</b> to leave a row out of a run.</li>
               <li>After <b>Plot</b>, solid curves are the true mechanism and dashed curves are yours. Each try gets its own tab, so you can compare.</li>
-              <li>You can change how much of each starting species goes in, how hot it was, and the temperature of the mix.</li>
+              <li>You can change how much of each species goes in, how hot each starting species was, and the temperature of the mix. <b>Run experiment</b> runs only the true mechanism, so you can try several mixes and compare them on one time axis before you plot your steps.</li>
             </ol>
             <p class="mb-2">Each starting species sits in its own container first, where it may partly react with itself, and only then is everything mixed. So a curve may not start exactly at the amount you typed.</p>
             <p class="text-secondary mb-0">The simulation runs in your browser. The first plot takes a while, because your browser downloads Python, NumPy and SciPy first.</p>
@@ -52,7 +52,7 @@
           <thead>
             <tr>
               <th>Species</th>
-              <th>Concentration (mol)</th>
+              <th id="amountHeader">Amount</th>
               <th>Temperature (K)</th>
             </tr>
           </thead>
@@ -60,14 +60,40 @@
         </table>
       </div>
       <div class="input-group">
-        <button class="btn btn-primary w-50" disabled id="plotButton" type="button">Plot</button>
-        <label class="input-group-text" for="reactionTemperature">at</label>
+        <label class="input-group-text" for="reactionTemperature">Mix at</label>
         <input class="form-control" id="reactionTemperature" type="number" value="300" min="0" />
         <span class="input-group-text">K</span>
       </div>
+      <div class="d-flex gap-2 mt-2">
+        <button class="btn btn-outline-primary flex-fill" id="runExperimentButton" type="button">Run experiment</button>
+        <button class="btn btn-primary flex-fill" disabled id="plotButton" type="button">Plot</button>
+      </div>
+      <p class="small text-secondary mt-2 mb-0">Run experiment shows how the true mechanism behaves with this mix. Plot also runs your steps and scores them.</p>
       <div class="alert alert-danger small py-2 mt-2 d-none" id="inputErrors" role="alert"></div>
       <p class="small text-secondary pt-2" id="engineStatus" aria-live="polite"></p>
     </div>
+  </div>
+  <div class="pt-5 d-none" id="bench">
+    <h3>Experiments</h3>
+    <p class="text-secondary mb-2">Each run of the true mechanism, one colour per run, on one shared time axis. Untick a run to hide it.</p>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-2" id="runTable">
+        <thead>
+          <tr>
+            <th>Show</th>
+            <th>Run</th>
+            <th>Mix</th>
+            <th><span class="visually-hidden">Remove</span></th>
+          </tr>
+        </thead>
+        <tbody id="runTbody"></tbody>
+      </table>
+    </div>
+    <div class="form-check form-switch mb-3">
+      <input class="form-check-input" type="checkbox" role="switch" id="logTimeSwitch" />
+      <label class="form-check-label" for="logTimeSwitch">Log time axis, to see fast and slow runs together</label>
+    </div>
+    <div id="runCharts"></div>
   </div>
   <div class="pt-5" id="results">
     <h3>

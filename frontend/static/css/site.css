@@ -37,3 +37,12 @@
 .chart-key .swatch.dashed {
   border-top-style: dashed;
 }
+
+.run-swatch {
+  display: inline-block;
+  width: 24px;
+  height: 0;
+  border-top: 3px solid;
+  vertical-align: middle;
+  margin-right: 0.5rem;
+}
