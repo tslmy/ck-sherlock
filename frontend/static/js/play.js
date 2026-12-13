@@ -1,6 +1,7 @@
 import { reverseDict, checkBalance, checkOverallBalance } from './shared.js'
 import { drawIndividual, drawCombined } from './charts.js'
 import { LOCAL_PUZZLE_KEY } from './constants.js'
+import { readNumber } from './numbers.js'
 /* global $, Sortable, cheet, Worker */
 
 let puzzleData = null
@@ -90,16 +91,29 @@ const plot = function () {
   const reactions = Array.from($('#elementaryReactionsTbody>tr.bg-success-subtle'))
     .filter((row) => $(row).find('input[type="checkbox"]').prop('checked'))
     .map((row) => Array.from($(row).find('td > select')).map((select) => select.value))
-  const temperature = parseFloat($('#reactionTemperature').val())
+  // Read every number field first, so a blank or half-typed one ("1e") is
+  // pointed out here instead of failing deep inside the simulator.
+  const errors = []
+  const read = (input, label) => {
+    const { value, error } = readNumber(input, label)
+    $(input).toggleClass('is-invalid', Boolean(error))
+    if (error) errors.push(error)
+    return value
+  }
+  const temperature = read($('#reactionTemperature')[0], 'The reaction temperature')
   const conditions = $.makeArray(
     $('#conditionTbody > tr.reactant').map(function () {
+      const name = $('td.species', this).text().trim()
       return {
-        name: $('td.species', this).text().trim(),
-        amount: parseFloat($('td>input.amount', this).val()),
-        temperature: parseFloat($('td>input.temperature', this).val())
+        name,
+        amount: read($('td>input.amount', this)[0], `The concentration of ${name}`),
+        temperature: read($('td>input.temperature', this)[0], `The temperature of ${name}`)
       }
     })
   )
+  $('#inputErrors').text(errors.join(' ')).toggleClass('d-none', errors.length === 0)
+  if (errors.length) return
+
   // Element ids must not start with a digit.
   const jobID = `job-${crypto.randomUUID()}`
 

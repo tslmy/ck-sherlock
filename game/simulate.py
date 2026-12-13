@@ -29,6 +29,26 @@ def score_user_answer(true_data: np.ndarray, user_data: np.ndarray) -> float:
     return max(0.0, min(1.0, score)) * 100
 
 
+def read_number(value: object, what: str) -> float:
+    """
+    Return `value` as a finite, non-negative float, or raise a ValueError naming `what`.
+
+    The page sends `null` for a number field it could not read (blank, or text such
+    as "1e"); without this check the engine fails deep inside odeint with an
+    object-dtype error.
+    """
+    if isinstance(value, bool):
+        number = None
+    else:
+        try:
+            number = float(value)  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            number = None
+    if number is None or not np.isfinite(number) or number < 0:
+        raise ValueError(f"{what} must be a number of 0 or more, not {value!r}.")
+    return number
+
+
 def run_experiments(
     data: dict,
     puzzle_definition: dict,
@@ -42,6 +62,7 @@ def run_experiments(
     score. Each data array has time in row 0 and one row per species after it.
     """
     logger = logging.getLogger(data["jobID"]).getChild("run_experiments")
+    temperature = read_number(temperature, "The reaction temperature")
     # Now start preparing the instances of custom classes for further actual use in Engine.Driver:
     #    (1) Instance of the Puzzle class:
     #           (1.1) general data:
@@ -88,8 +109,14 @@ def run_experiments(
     # Each entry in data['conditions'] is of the form:
     #     [name of the reactant, amount, its fridge temperature]
     r_names = [reactant["name"] for reactant in data["conditions"]]
-    r_concs = [reactant["amount"] for reactant in data["conditions"]]
-    r_temps = [reactant["temperature"] for reactant in data["conditions"]]
+    r_concs = [
+        read_number(reactant["amount"], f"The concentration of {reactant['name']}")
+        for reactant in data["conditions"]
+    ]
+    r_temps = [
+        read_number(reactant["temperature"], f"The temperature of {reactant['name']}")
+        for reactant in data["conditions"]
+    ]
     m_concs = [0.0] * num_mol
     logger.info("        %i reactants out of %i species.", len(r_names), num_mol)
     #         - - - - - - - - - - - - - - -

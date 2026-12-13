@@ -67,3 +67,21 @@ def test_simulate_returns_drawable_series():
     assert result["score"] > 99.0
     # Plain lists of floats, so the result can cross into JavaScript as JSON.
     json.dumps(result)
+
+
+def test_read_number_accepts_numbers_and_numeric_strings():
+    from game.simulate import read_number
+
+    assert read_number(1, "x") == 1.0
+    assert read_number("2.5e-3", "x") == 0.0025
+    assert read_number(0, "x") == 0.0
+
+
+def test_read_number_names_the_field_it_refuses():
+    import pytest
+
+    from game.simulate import read_number
+
+    for bad in (None, "1e", "", float("nan"), float("inf"), -1, True, [1]):
+        with pytest.raises(ValueError, match="The amount of A must be a number"):
+            read_number(bad, "The amount of A")
