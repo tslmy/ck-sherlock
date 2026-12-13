@@ -15,6 +15,13 @@ const TRUE_COLOR = PALETTE[0]
 const USER_COLOR = PALETTE[1]
 const HEIGHT = 260
 
+/** A tick label with three significant figures, so 2e-10 does not read as 0. */
+const tick = (value) => {
+  if (value == null) return ''
+  const rounded = Number(value.toPrecision(3))
+  const tiny = rounded !== 0 && Math.abs(rounded) < 1e-3
+  return tiny ? rounded.toExponential() : String(rounded)
+}
 const fmt = (value) => (value == null ? '–' : Number(value).toPrecision(4))
 
 function baseOptions (title, width, height, timeUnit) {
@@ -25,7 +32,8 @@ function baseOptions (title, width, height, timeUnit) {
     scales: { x: { time: false } },
     axes: [
       { label: timeUnit ? `time (${timeUnit})` : 'time', stroke: '#6c757d', grid: { stroke: '#eceff1', width: 1 } },
-      { label: 'concentration', stroke: '#6c757d', grid: { stroke: '#eceff1', width: 1 } }
+      // Radicals sit at 1e-9 or less, which uPlot's own tick labels round to 0.
+      { label: 'concentration', stroke: '#6c757d', grid: { stroke: '#eceff1', width: 1 }, size: 60, values: (u, splits) => splits.map(tick) }
     ],
     cursor: { drag: { x: true, y: false } },
     legend: { live: true }
