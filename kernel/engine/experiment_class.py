@@ -1028,21 +1028,50 @@ def fit_with_known_Keq_jointly(
     ]
     number_of_reactions = models[0].number_of_reactions
 
+    def species_scale(
+        rate_constants: Optional[np.ndarray],
+        driving_force: np.ndarray,
+        concentrations: np.ndarray,
+        coefficient_array: np.ndarray,
+    ) -> np.ndarray:
+        """How much moves through each species of one experiment: by
+        concentration at first, then by the flow these rate constants imply."""
+        if rate_constants is None:
+            scale = np.abs(concentrations).max(axis=0)
+        else:
+            flow = (
+                np.abs(rate_constants * driving_force)[:, :, None]
+                * np.abs(coefficient_array)[None]
+            )
+            scale = flow.sum(axis=1).max(axis=0)
+        # A species that neither changes nor carries flow tells nothing;
+        # give it the largest scale so it cannot dominate.
+        return np.where(scale > 0, scale, scale.max() if scale.max() > 0 else 1.0)
+
+    def misfit(rate_constants: np.ndarray) -> float:
+        """The misfit over every experiment, under the weights these rate
+        constants imply."""
+        return sum(
+            weighted_misfit(
+                rate_constants,
+                driving_force,
+                change,
+                coefficient_array,
+                species_scale(
+                    rate_constants, driving_force, concentrations, coefficient_array
+                ),
+            )
+            for driving_force, change, concentrations, coefficient_array in systems
+        )
+
     rate_constants: Optional[np.ndarray] = None
+    passes = []
     for _ in range(Experiment.KNOWN_KEQ_FIT_PASSES):
         designs, targets = [], []
         for driving_force, change, concentrations, coefficient_array in systems:
-            if rate_constants is None:
-                scale = np.abs(concentrations).max(axis=0)
-            else:
-                flow = np.abs(rate_constants * driving_force)[:, :, None] * np.abs(
-                    coefficient_array
-                )[None]
-                scale = flow.sum(axis=1).max(axis=0)
-            # A species that neither changes nor carries flow tells nothing;
-            # give it the largest scale so it cannot dominate.
-            scale = np.where(scale > 0, scale, scale.max() if scale.max() > 0 else 1.0)
-            weight = 1.0 / scale
+            weight = 1.0 / species_scale(
+                rate_constants, driving_force, concentrations, coefficient_array
+            )
             designs.append(
                 np.stack(
                     [
@@ -1062,8 +1091,11 @@ def fit_with_known_Keq_jointly(
         norms[norms == 0] = 1.0
         solution, _ = nnls(design / norms, np.concatenate(targets))
         rate_constants = solution / norms
+        passes.append(rate_constants)
 
-    assert rate_constants is not None
+    # The passes need not settle: on a radical chain they can swing between two
+    # fits. Keep the pass that fits best under the weights it implies.
+    rate_constants = min(passes, key=misfit)
     for model, scale in zip(models, time_scales):
         model.reactant_rate_constants = rate_constants * scale
         model.product_rate_constants = rate_constants * scale / equilibrium_constants
@@ -1073,3 +1105,18 @@ def fit_with_known_Keq_jointly(
         f"           backward rate constants: {rate_constants / equilibrium_constants}"
     )
     return np.column_stack([rate_constants, rate_constants / equilibrium_constants])
+
+
+def weighted_misfit(
+    rate_constants: np.ndarray,
+    driving_force: np.ndarray,
+    change: np.ndarray,
+    coefficients: np.ndarray,
+    scale: np.ndarray,
+) -> float:
+    """
+    How far the curves these forward rate constants predict are from the measured
+    change, each species divided by its scale (see fit_with_known_Keq_jointly).
+    """
+    predicted = (driving_force * rate_constants) @ coefficients
+    return float(np.sum(((predicted - change) / scale) ** 2))
