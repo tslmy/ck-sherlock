@@ -2,9 +2,10 @@ import { reverseDict, checkBalance, checkOverallBalance } from './shared.js'
 import { drawIndividual, drawCombined, drawRuns, runColor } from './charts.js'
 import { describeRun } from './bench.js'
 import { readNumber } from './numbers.js'
-import { initHints } from './hints.js'
+import { initHints, stepsOf } from './hints.js'
 import { nextPuzzle, PASS_MARK, recordScore } from './progress.js'
 import { summarizeMatches } from './results.js'
+import { extraSteps, recordStars, showsInCurves, starCard, starText, toStep } from './stars.js'
 import { startTour, startTourOnFirstVisit } from './tour.js'
 /* global $, Sortable, cheet, Worker */
 
@@ -15,6 +16,9 @@ const results = {} // jobID -> simulation result
 const pending = {} // jobID -> button to re-enable
 const benchRuns = [] // bench experiments, in the order they were run
 let runCount = 0
+const requests = {} // jobID -> the steps and mix it plotted, for the star card
+const checks = {} // id -> resolves with the score of a quiet re-run, or null
+let hintsTaken = () => 0
 const SPINNER = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>'
 
 const emptyElementaryReaction = $(`
@@ -66,6 +70,10 @@ worker.onmessage = (event) => {
     const panel = $(`#${id} .view_info`)
     panel.text(panel.text() + text)
     panel.scrollTop(panel.prop('scrollHeight'))
+  } else if (checks[id]) {
+    const done = type === 'result' ? JSON.parse(result) : null
+    checks[id](done?.user ? done.score : null)
+    delete checks[id]
   } else if (type === 'result') {
     const run = benchRuns.find((r) => r.id === id)
     if (run) finishRun(run, JSON.parse(result))
@@ -84,7 +92,11 @@ const finishJob = (jobID, result) => {
   if (!result.user) {
     pane.prepend('<div class="alert alert-warning">Your mechanism could not be simulated. Only the true curves are shown; see Messages for details.</div>')
   }
-  if (result.user) pane.prepend(verdict(result.score))
+  if (result.user) {
+    const $verdict = verdict(result.score)
+    pane.prepend($verdict)
+    if (result.score >= PASS_MARK) showStars($verdict, jobID, result.score)
+  }
   // The verdict above already gives the score.
   pane.find('.match-summary').text(summarizeMatches(result) ?? '')
   $(`#${jobID}_nav`).text(`Score: ${result.score.toFixed(1)}%`)
@@ -110,6 +122,44 @@ const verdict = (score) => {
     $alert.append('That was the last puzzle. ', $('<a class="alert-link" href="./">Back to the list</a>'))
   }
   return $alert
+}
+
+/** Score some steps against the true mechanism without showing a tab; null if they fail. */
+const scoreOf = (reactions, mix) => new Promise((resolve) => {
+  const id = `check-${crypto.randomUUID()}`
+  checks[id] = resolve
+  worker.postMessage({ type: 'run', id, request: JSON.stringify({ jobID: id, reactions, ...mix }), puzzle: JSON.stringify(puzzleData) })
+})
+
+/**
+ * The star card under a solved verdict. Clean needs one re-run per extra step,
+ * without that step, to see whether the curves show it.
+ */
+const showStars = ($verdict, jobID, score) => {
+  const { reactions, mix } = requests[jobID]
+  const counts = { runs: runCount, par: puzzleData.par, hints: hintsTaken() }
+  const $body = $('<div class="card-body"><p class="text-secondary mb-0">Checking your steps for extras…</p></div>')
+  $verdict.after($('<div class="card star-card mb-3"></div>').append($body))
+  const extras = extraSteps(stepsOf(puzzleData), reactions.map(toStep))
+  Promise.all(extras.map((i) => scoreOf(reactions.filter((_, j) => j !== i), mix))).then((scores) => {
+    const card = starCard({ ...counts, clean: scores.every((without) => !showsInCurves(score, without)) })
+    recordStars(window.localStorage, puzzleName, card.total)
+    $body.empty().append(
+      $('<p class="star-total mb-2"></p>').text(starText(card.total)).attr('aria-label', `${card.total} of 3 stars`),
+      card.stars.map((star) => $('<p class="mb-1"></p>').toggleClass('text-secondary', !star.earned)
+        .append($('<b></b>').text(`${star.earned ? '★' : '☆'} ${star.name}: `), document.createTextNode(star.text)))
+    )
+    if (counts.hints) {
+      const cost = counts.hints === 3 ? 'You saw the answer, which costs all three stars.' : `${counts.hints} ${counts.hints === 1 ? 'hint' : 'hints'} taken, a star each.`
+      $body.append($('<p class="small text-secondary mb-0 mt-2"></p>').text(cost))
+    }
+  })
+}
+
+/** How many experiments so far, against the puzzle's par. */
+const showRunCount = () => {
+  $('#runCount').text(`Experiments so far: ${runCount}. Par: ${puzzleData.par}.`)
+    .toggleClass('text-danger', runCount > puzzleData.par)
 }
 
 const failJob = (jobID, message) => {
@@ -154,6 +204,7 @@ const runExperiment = () => {
   const mix = readMix()
   if (!mix) return
   runCount += 1
+  showRunCount()
   const run = {
     id: `run-${crypto.randomUUID()}`,
     label: `Run ${runCount}`,
@@ -224,6 +275,7 @@ const plot = function () {
   const $btn = $(this)
   $btn.prop('disabled', true).html(`${SPINNER}Simulating…`)
   pending[jobID] = $btn
+  requests[jobID] = { reactions, mix }
 
   $('#result_panels').append(`
     <div class="tab-pane" id="${jobID}" role="tabpanel">
@@ -388,5 +440,6 @@ $(async () => {
   const tutorial = puzzleData.difficulty === 'Tutorial'
   $('#tourButton').on('click', () => startTour(tutorial))
   startTourOnFirstVisit(window.localStorage, tutorial)
-  initHints(puzzleData, cheat)
+  hintsTaken = initHints(puzzleData, cheat)
+  showRunCount()
 })
