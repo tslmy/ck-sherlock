@@ -197,7 +197,12 @@ def run_experiments(
     logger.info("             simulating...")
     # if we are simulating the true_model then solution argument is none
     user_data: np.ndarray | None = run_proposed_experiment(
-        data["jobID"], this_condition, this_solution, true_data, diag=diag
+        data["jobID"],
+        this_condition,
+        this_solution,
+        true_data,
+        diag=diag,
+        kinetics=puzzle_kinetics,
     )
     if user_data is None:
         logger.error("             The model you proposed failed.")

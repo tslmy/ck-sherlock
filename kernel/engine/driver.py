@@ -13,6 +13,7 @@ from . import handy_functions as HANDY
 import numpy as np
 
 from ..data import (
+    kinetics as kinetics_module,
     solution_class,
     condition_class,
     reaction_mechanism_class,
@@ -223,7 +224,14 @@ def run_proposed_experiment(
     solution: solution_class.solution,
     data: np.ndarray,
     diag=False,
+    kinetics: Optional[kinetics_module.Kinetics] = None,
 ) -> Optional[np.ndarray]:
+    """
+    Fit the player's mechanism to the true curves in `data`, then simulate it.
+
+    With `kinetics` (the puzzle's published kinetics), each proposed reaction's
+    Keq comes from real thermochemistry and only the forward rates are fitted.
+    """
     logger = logging.getLogger(job_id).getChild("run_proposed_experiment")
 
     proposed_model = experiment_class.Experiment(
@@ -231,8 +239,16 @@ def run_proposed_experiment(
         condition.reaction_temperature,
         input_time=data[0],
         rxn_profile=data[1:].T,
+        stiff=kinetics is not None,
     )
-    if not fit_from_plateau(job_id, proposed_model):
+    if kinetics is not None:
+        proposed_model.fit_rate_constants_with_known_Keq(
+            kinetics.equilibrium_constants(
+                proposed_model.coefficient_array, proposed_model.temp
+            ),
+            job_id=job_id,
+        )
+    elif not fit_from_plateau(job_id, proposed_model):
         return None
 
     # find the reaction rate
