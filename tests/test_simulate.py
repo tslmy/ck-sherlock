@@ -1,6 +1,6 @@
 import numpy as np
 
-from web.run_simulation import make_reaction_mechanism_for_reagent
+from game.simulate import make_reaction_mechanism_for_reagent
 
 
 def test_make_reaction_mechanism_for_reagent_for_normal_case():
@@ -38,3 +38,32 @@ def test_make_reaction_mechanism_for_reagent_for_normal_case():
     # Check energies for each species
     assert rm_dict["molecular_species_dict"]["A"].energy == 10.0
     assert rm_dict["molecular_species_dict"]["B"].energy == 20.0
+
+
+def test_simulate_returns_drawable_series():
+    import json
+    from pathlib import Path
+
+    from game.simulate import simulate
+    from tests.test_puzzles_end_to_end import reactions_from_coefficients
+
+    puzzle = json.loads(Path("puzzles/Bromine.json").read_text())
+    data = {
+        "jobID": "test-simulate",
+        "puzzle": "Bromine",
+        "reactions": reactions_from_coefficients(puzzle),
+        "temperature": 298.15,
+        "conditions": [
+            {"name": reagent, "amount": 1.0, "temperature": 298.15}
+            for reagent in puzzle["reagentPERs"]
+        ],
+    }
+    result = simulate(data, puzzle, max_points=200)
+    assert result["species"] == ["Br2", "Br", "HBr", "H2", "H"]
+    n = len(result["time"])
+    assert 100 <= n <= 400
+    assert len(result["true"]) == len(result["user"]) == 5
+    assert all(len(row) == n for row in result["true"] + result["user"])
+    assert result["score"] > 99.0
+    # Plain lists of floats, so the result can cross into JavaScript as JSON.
+    json.dumps(result)

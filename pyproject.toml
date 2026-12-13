@@ -36,7 +36,7 @@ extend-ignore = ["BLE001", "S110"]
 [tool.ruff.lint.isort]
 # Name these explicitly: CI's lint job does not check out the kernel submodule, and
 # without the folder Ruff would sort `kernel` imports as third-party.
-known-first-party = ["kernel", "web"]
+known-first-party = ["game", "kernel", "web"]
 
 [dependency-groups]
 dev = [
