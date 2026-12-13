@@ -21,6 +21,7 @@ from scipy.constants import R  # 8.3144621 J / ( mol * K )
 from scipy.integrate import (
     cumulative_trapezoid,
     odeint,
+    solve_ivp,
 )  # solve differential rate equation, we want flat concentrations at long [http://docs.scipy.org/doc/scipy/reference/integrate.html] (the doc for integrate)
 from scipy.optimize import nnls
 
@@ -124,6 +125,7 @@ class Experiment:
         # stiff=True, since it has no kinetics of its own.
         stiff = self.kinetics is not None if stiff is None else stiff
         self.abserr = Experiment.KINETICS_ABSERR if stiff else Experiment.abserr
+        self.stiff = stiff
         self.max_Keq_steps = (
             Experiment.KINETICS_MAX_KEQ_STEPS if stiff else Experiment.max_Keq_steps
         )
@@ -446,6 +448,21 @@ class Experiment:
                     rtol=Experiment.relerr,
                     ixpr=True,
                 )
+            elif self.stiff:
+                # LSODA (odeint) gives up on explosive chains such as H2 + O2
+                # with radicals near 1e-30; SciPy's BDF solver does not.
+                solution = solve_ivp(
+                    lambda _t, conc: condition_elementary(conc),
+                    (self.time_slicee[0], self.time_slicee[-1]),
+                    ode_conc,
+                    method="BDF",
+                    t_eval=self.time_slicee,
+                    atol=self.abserr,
+                    rtol=Experiment.relerr,
+                )
+                if not solution.success:
+                    logger.error("The ODE solver failed: %s", solution.message)
+                ode_solution = solution.y.T
             else:
                 ode_solution = odeint(
                     condition_elementary,
