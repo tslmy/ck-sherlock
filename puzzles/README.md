@@ -1,6 +1,14 @@
 # CKWatson puzzles
 
-Each `*.json` file is one puzzle; `schema.json` describes the fields.
+Each `*.json` file is one puzzle, and its file name is the puzzle's name. The fields:
+
+- `coefficient_dict`: each species and its column in `coefficient_array`.
+- `coefficient_array`: one row per elementary reaction; reactants count +1 and products −1 (2 for a species that appears twice).
+- `energy_dict`: each species' energy (see below).
+- `reagents` and `reagentPERs`: the species a player can start with, and for each, which reactions run while it sits on its own (pre-equilibration), one boolean per reaction.
+- `transition_state_energies` (optional): `"low"`, `"medium"` or `"high"` per reaction.
+
+The site's create page builds this file and checks it; add the file here in a pull request to publish it.
 
 ## Energies
 

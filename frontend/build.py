@@ -29,9 +29,7 @@ VERSIONS = {
 
 
 def puzzle_names() -> list[str]:
-    return sorted(
-        p.stem for p in (ROOT / "puzzles").glob("*.json") if p.stem != "schema"
-    )
+    return sorted(p.stem for p in (ROOT / "puzzles").glob("*.json"))
 
 
 def render_pages(out: Path) -> None:

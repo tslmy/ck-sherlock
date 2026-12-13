@@ -1,7 +1,7 @@
-"""Run every shipped puzzle through the real simulation and plotting path.
+"""Run every shipped puzzle through the real simulation path.
 
 The unit tests use tiny hand-made mechanisms, so they can pass while the real
-puzzles fail (for example after a NumPy or Matplotlib upgrade). These tests
+puzzles fail (for example after a NumPy or SciPy upgrade). These tests
 feed each puzzle its own answer and a partial answer, and check the score.
 """
 
@@ -10,10 +10,10 @@ from pathlib import Path
 
 import pytest
 
-from web.run_simulation import simulate_experiments_and_plot
+from game.simulate import simulate
 
 PUZZLES_DIR = Path(__file__).resolve().parent.parent / "puzzles"
-PUZZLE_NAMES = sorted(p.stem for p in PUZZLES_DIR.glob("*.json") if p.stem != "schema")
+PUZZLE_NAMES = sorted(p.stem for p in PUZZLES_DIR.glob("*.json"))
 
 
 def load_puzzle(name: str) -> dict:
@@ -38,18 +38,16 @@ def reactions_from_coefficients(puzzle: dict) -> list[list[str]]:
 
 def run(puzzle_name: str, reactions: list[list[str]]):
     puzzle = load_puzzle(puzzle_name)
-    temperature = 298.15
     data = {
         "jobID": f"test-{puzzle_name}",
-        "puzzle": puzzle_name,
         "reactions": reactions,
-        "temperature": temperature,
+        "temperature": 298.15,
         "conditions": [
             {"name": reagent, "amount": 1.0, "temperature": 298.15}
             for reagent in puzzle["reagentPERs"]
         ],
     }
-    return simulate_experiments_and_plot(data, puzzle, temperature)
+    return simulate(data, puzzle)
 
 
 def test_puzzles_are_found():
@@ -59,15 +57,13 @@ def test_puzzles_are_found():
 @pytest.mark.parametrize("puzzle_name", PUZZLE_NAMES)
 def test_exact_answer_scores_near_100(puzzle_name):
     reactions = reactions_from_coefficients(load_puzzle(puzzle_name))
-    plot_combined, plot_individual, score = run(puzzle_name, reactions)
-    assert score > 99.0
-    for svg in (plot_combined, plot_individual):
-        assert svg.startswith("<svg")
-        assert svg.rstrip().endswith("</svg>")
+    result = run(puzzle_name, reactions)
+    assert result["score"] > 99.0
+    assert result["user"] is not None
 
 
 @pytest.mark.parametrize("puzzle_name", PUZZLE_NAMES)
 def test_partial_answer_scores_lower(puzzle_name):
     reactions = reactions_from_coefficients(load_puzzle(puzzle_name))
-    _, _, score = run(puzzle_name, reactions[:1])
+    score = run(puzzle_name, reactions[:1])["score"]
     assert 0.0 <= score < 90.0

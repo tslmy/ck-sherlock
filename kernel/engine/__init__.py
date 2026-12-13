@@ -4,6 +4,5 @@ __all__ = [
     "handy_functions.py",
     "input_output.py",
     "driver.py",
-    "plotter.py",
     "state.py",
 ]

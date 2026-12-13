@@ -19,7 +19,7 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked
       - name: Run tests
-        run: uv run pytest --cov=web/ --cov=kernel/engine/
+        run: uv run pytest --cov=game/ --cov=kernel/engine/
       - name: Build the site
         run: uv run python frontend/build.py _site
 
