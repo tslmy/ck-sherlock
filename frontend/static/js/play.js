@@ -1,10 +1,12 @@
 import { reverseDict, checkBalance, checkOverallBalance } from './shared.js'
 import { drawIndividual, drawCombined } from './charts.js'
 import { readNumber } from './numbers.js'
+import { nextPuzzle, PASS_MARK, recordScore } from './progress.js'
 import { summarizeMatches } from './results.js'
 /* global $, Sortable, cheet, Worker */
 
 let puzzleData = null
+let puzzleName = null
 let currentViewType = 'individual'
 const results = {} // jobID -> simulation result
 const pending = {} // jobID -> button to re-enable
@@ -73,14 +75,32 @@ const finishJob = (jobID, result) => {
   if (!result.user) {
     pane.prepend('<div class="alert alert-warning">Your mechanism could not be simulated. Only the true curves are shown; see Messages for details.</div>')
   }
-  const summary = summarizeMatches(result)
-  if (summary) pane.find('.match-summary').text(`Score ${result.score.toFixed(1)}%. ${summary}`)
+  if (result.user) pane.prepend(verdict(result.score))
+  // The verdict above already gives the score.
+  pane.find('.match-summary').text(summarizeMatches(result) ?? '')
   $(`#${jobID}_nav`).text(`Score: ${result.score.toFixed(1)}%`)
   pending[jobID].prop('disabled', false).text('Plot')
   delete pending[jobID]
   if (currentViewType === 'info') setView('individual')
   else updateAllTabViews()
   document.getElementById('results').scrollIntoView({ behavior: 'smooth' })
+}
+
+/** A solved banner with a link to the next puzzle, or the best score so far and the pass mark. */
+const verdict = (score) => {
+  const { best, solved } = recordScore(window.localStorage, puzzleName, score)
+  const $alert = $('<div class="alert" role="status"></div>')
+  if (!solved) {
+    return $alert.addClass('alert-info').text(`${score.toFixed(1)}%. ${PASS_MARK}% or more solves the puzzle; your best so far is ${best.toFixed(1)}%.`)
+  }
+  const next = nextPuzzle(JSON.parse($('#catalog').text()), puzzleName)
+  $alert.addClass('alert-success').append($('<b></b>').text(`Solved! ${score.toFixed(1)}% match. `))
+  if (next) {
+    $alert.append('Next: ', $('<a class="alert-link"></a>').attr('href', `play.html?puzzle=${encodeURIComponent(next.name)}`).text(`${next.name} (${next.difficulty})`))
+  } else {
+    $alert.append('That was the last puzzle. ', $('<a class="alert-link" href="./">Back to the list</a>'))
+  }
+  return $alert
 }
 
 const failJob = (jobID, message) => {
@@ -109,7 +129,7 @@ const plot = function () {
   const temperature = read($('#reactionTemperature')[0], 'The reaction temperature')
   const conditions = $.makeArray(
     $('#conditionTbody > tr.reactant').map(function () {
-      const name = $('td.species', this).text().trim()
+      const name = $('td.species', this).attr('data-species')
       return {
         name,
         amount: read($('td>input.amount', this)[0], `The concentration of ${name}`),
@@ -204,15 +224,23 @@ const initializePuzzle = (data) => {
     emptyElementaryReaction.find('select').append(`<option value="${escapeHtml(key)}">${escapeHtml(key)}</option>`)
   }
   addElementaryReaction()
-  for (const key of Object.keys(data.coefficient_dict)) {
+  if (data.overall) $('#overall').text(`Overall: ${data.overall}`)
+  // Starting species first, so players see what goes into the mix.
+  const species = Object.keys(data.coefficient_dict)
+  const ordered = species.filter((key) => data.reagents.includes(key))
+    .concat(species.filter((key) => !data.reagents.includes(key)))
+  for (const key of ordered) {
     const name = escapeHtml(key)
-    const row = data.reagents.includes(key)
-      ? `<tr class="reactant"><td class="species" draggable="true">${name}</td><td><input class="amount form-control form-control-sm" type="number" value="1" min="0" aria-label="Concentration of ${name}"></td><td><input class="temperature form-control form-control-sm" type="number" value="273.15" min="0" aria-label="Temperature of ${name}"></td></tr>`
-      : `<tr class="nonReactant"><td class="species" draggable="true">${name}</td><td></td><td></td></tr>`
+    const isReagent = data.reagents.includes(key)
+    const badge = isReagent ? ' <span class="badge text-bg-primary fw-normal">start</span>' : ''
+    const cell = `<td class="species" draggable="true" data-species="${name}">${name}${badge}</td>`
+    const row = isReagent
+      ? `<tr class="reactant">${cell}<td><input class="amount form-control form-control-sm" type="number" value="1" min="0" aria-label="Concentration of ${name}"></td><td><input class="temperature form-control form-control-sm" type="number" value="273.15" min="0" aria-label="Temperature of ${name}"></td></tr>`
+      : `<tr class="nonReactant">${cell}<td></td><td></td></tr>`
     $('#conditionTbody').append(row)
   }
   $('#conditionTbody>tr>td.species').on('dragstart', function (evt) {
-    evt.originalEvent.dataTransfer.setData('species', $(this).text().trim())
+    evt.originalEvent.dataTransfer.setData('species', $(this).attr('data-species'))
   })
 }
 
@@ -258,6 +286,7 @@ $(async () => {
     return
   }
   puzzleData = loaded.puzzle
+  puzzleName = loaded.name
   $('#puzzleTitle').text(loaded.name)
   document.title = `Puzzle: ${loaded.name} | CKWatson`
   $('input[name="viewType"]').on('change', function () {

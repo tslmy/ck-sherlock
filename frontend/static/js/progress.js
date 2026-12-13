@@ -1,0 +1,39 @@
+// Best scores per puzzle, kept in the browser, without a DOM so it can be tested in Node.
+
+const KEY = 'ck-sherlock-progress'
+/** A score at or above this solves a puzzle. */
+export const PASS_MARK = 95
+
+/** { puzzle name: best score } from `storage` (localStorage or a stand-in). */
+export function loadProgress (storage) {
+  try {
+    return JSON.parse(storage.getItem(KEY)) || {}
+  } catch {
+    return {}
+  }
+}
+
+/**
+ * Remember `score` for `name` if it beats the best so far.
+ * Returns { best, solved, newlySolved }.
+ */
+export function recordScore (storage, name, score) {
+  const progress = loadProgress(storage)
+  const previous = progress[name] ?? 0
+  const best = Math.max(previous, score)
+  if (best > previous) {
+    progress[name] = best
+    try {
+      storage.setItem(KEY, JSON.stringify(progress))
+    } catch {
+      // Private browsing or a full storage: progress just isn't kept.
+    }
+  }
+  return { best, solved: score >= PASS_MARK, newlySolved: score >= PASS_MARK && previous < PASS_MARK }
+}
+
+/** The puzzle after `name` in `catalog` (easiest first), or null at the end. */
+export function nextPuzzle (catalog, name) {
+  const i = catalog.findIndex((puzzle) => puzzle.name === name)
+  return i >= 0 && i + 1 < catalog.length ? catalog[i + 1] : null
+}
