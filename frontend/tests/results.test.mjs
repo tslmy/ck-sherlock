@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { speciesByMatch, summarizeMatches } from '../static/js/results.js'
+import { describeRuns, showRun, speciesByMatch, summarizeMatches, worstRun } from '../static/js/results.js'
 
 const result = {
   species: ['NO', 'N2O2', 'Br2', 'NOBr'],
@@ -28,4 +28,35 @@ test('the summary names the worst species and a missing one', () => {
 test('a close answer gets a short line, and a failed one none', () => {
   assert.equal(summarizeMatches({ ...result, species_scores: [99, 98, 100, null] }), 'Every species follows the true curve closely.')
   assert.equal(summarizeMatches({ ...result, user: null }), null)
+})
+
+const multi = {
+  species: ['A', 'B'],
+  score: 60,
+  runs: [
+    { label: 'Run 1', score: 90, time: [0, 1], time_unit: 's', true: [[1, 0], [0, 1]], user: [[1, 0], [0, 1]], species_scores: [90, 90] },
+    { label: 'Run 2', score: 30, time: [0, 2], time_unit: 's', true: [[2, 1], [0, 1]], user: [[2, 2], [0, 0]], species_scores: [40, 20] }
+  ]
+}
+
+test('the worst run is the one with the lowest score', () => {
+  assert.equal(worstRun(multi), 1)
+  assert.equal(worstRun({ species: [] }), 0)
+})
+
+test('showing a run puts its curves on top and keeps the overall score', () => {
+  const shown = showRun(multi, 0)
+  assert.deepEqual(shown.time, [0, 1])
+  assert.deepEqual(shown.species_scores, [90, 90])
+  assert.equal(shown.score, 60)
+  assert.equal(shown.runs, multi.runs)
+})
+
+test('a score over several runs says so, and names the run on the charts', () => {
+  assert.equal(
+    describeRuns(multi, 1),
+    'Your score is the mean over 2 runs, one set of rate constants for all runs at each temperature. The charts show Run 2 (30.0%, your worst).'
+  )
+  assert.match(describeRuns(multi, 0), /Run 1 \(90\.0%\)\.$/)
+  assert.equal(describeRuns({ ...multi, runs: multi.runs.slice(0, 1) }, 0), null)
 })

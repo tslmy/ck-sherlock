@@ -88,8 +88,9 @@ def test_one_step_bromine_answer_scores_lower_than_the_chain():
 
 
 def test_ethane_without_its_second_termination_falls_short():
-    # Leaving out C2H5 + H -> C2H6 once scored as well as the full chain, because
-    # the rate fit's passes swung between two fits and stopped on the worse one.
+    # Leaving out C2H5 + H -> C2H6 once scored nearly as well as the full chain,
+    # because the rate fit's passes swung between two fits and stopped on the
+    # worse one.
     reactions = reactions_from_coefficients(load_puzzle("Ethane"))
     missing = [r for r in reactions if r != ["C2H5", "H", "C2H6", ""]]
     assert len(missing) == len(reactions) - 1

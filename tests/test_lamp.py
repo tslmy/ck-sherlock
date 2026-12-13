@@ -84,3 +84,27 @@ def test_the_true_answer_still_solves_bromine(lamp):
         "lamp": lamp,
     }
     assert simulate(request, BROMINE)["score"] > 99.5
+
+
+def test_a_lit_run_and_a_dark_run_are_scored_together_each_with_its_own_lamp():
+    # The same mix at 500 K: dark, the chain barely starts; lit, it runs in
+    # minutes. One set of rate constants must explain both.
+    runs = [
+        {"label": "Dark", "temperature": 500.0, "conditions": MIX, "lamp": False},
+        {"label": "Lit", "temperature": 500.0, "conditions": MIX, "lamp": True},
+    ]
+    request = {
+        "jobID": "lamp",
+        "temperature": 500.0,
+        "conditions": MIX,
+        "reactions": ANSWER,
+        "lamp": False,
+        "runs": runs,
+    }
+    result = simulate(request, BROMINE)
+    dark, lit = ({**run, "species": result["species"]} for run in result["runs"])
+    assert half_time(lit) < 600
+    assert half_time(dark) > 86400
+    # Alone, each scores near 100; together the fit is a compromise, because the
+    # dark run barely pins down the radical steps.
+    assert dark["score"] > 95.0 and lit["score"] > 95.0

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { describeRun, runTables } from '../static/js/bench.js'
+import { describeRun, runTables, scoringRuns } from '../static/js/bench.js'
 
 test('a run is described by what went in and how hot', () => {
   const conditions = [
@@ -31,4 +31,18 @@ test('a run that settles early is held at its last value until the slowest ends'
 test('a log time axis drops time 0', () => {
   const [a] = runTables([fast, slow], { logTime: true })
   assert.deepEqual(a, [[1, 2, 10], [0.5, 0.4, 0.4], [0.5, 0.6, 0.6]])
+})
+
+test('a plot scores against the finished runs only', () => {
+  const mix = { temperature: 600, conditions: [{ name: 'Br2', amount: 1 }], lamp: true }
+  const runs = [
+    { label: 'Run 1', mix, result: {} },
+    { label: 'Run 2', mix, result: null },
+    { label: 'Run 3', mix: { ...mix, temperature: 700, lamp: false }, result: {} }
+  ]
+  assert.deepEqual(scoringRuns(runs), [
+    { label: 'Run 1', temperature: 600, conditions: mix.conditions, lamp: true },
+    { label: 'Run 3', temperature: 700, conditions: mix.conditions, lamp: false }
+  ])
+  assert.deepEqual(scoringRuns([]), [])
 })
