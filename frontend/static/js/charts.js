@@ -1,4 +1,4 @@
-/* global uPlot */
+/* global uPlot, getComputedStyle */
 import { speciesByMatch } from './results.js'
 import { runTables } from './bench.js'
 // Draws simulation results with uPlot. The true mechanism is a solid line and the
@@ -27,16 +27,22 @@ const tick = (value) => {
 }
 const fmt = (value) => (value == null ? '–' : Number(value).toPrecision(4))
 
+/** Axis and grid colours from the page's theme, so charts suit the lamp lit or out. */
+const themeColor = (name, fallback) =>
+  getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
+
 function baseOptions (title, width, height, timeUnit) {
+  const axis = themeColor('--bs-secondary-color', '#6c757d')
+  const grid = { stroke: themeColor('--bs-border-color-translucent', '#eceff1'), width: 1 }
   return {
     title,
     width,
     height,
     scales: { x: { time: false } },
     axes: [
-      { label: timeUnit ? `time (${timeUnit})` : 'time', stroke: '#6c757d', grid: { stroke: '#eceff1', width: 1 } },
+      { label: timeUnit ? `time (${timeUnit})` : 'time', stroke: axis, grid },
       // Radicals sit at 1e-9 or less, which uPlot's own tick labels round to 0.
-      { label: 'concentration', stroke: '#6c757d', grid: { stroke: '#eceff1', width: 1 }, size: 60, values: (u, splits) => splits.map(tick) }
+      { label: 'concentration', stroke: axis, grid, size: 60, values: (u, splits) => splits.map(tick) }
     ],
     cursor: { drag: { x: true, y: false } },
     legend: { live: true }

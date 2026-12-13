@@ -10,7 +10,7 @@
   max-height: 60vh;
   overflow: auto;
   font-size: 0.8rem;
-  background: var(--bs-light);
+  background: var(--bs-tertiary-bg);
   padding: 1rem;
 }
 
@@ -45,4 +45,9 @@
   border-top: 3px solid;
   vertical-align: middle;
   margin-right: 0.5rem;
+}
+
+/* The GitHub mark is black; light it up when the lamp is out. */
+[data-bs-theme="dark"] .github-mark {
+  filter: invert(1);
 }
