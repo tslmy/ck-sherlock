@@ -435,15 +435,20 @@ def half_reaction_time(
         return change if light is None else change + light.rate_of_change(conc)
 
     times = np.concatenate([[0.0], np.logspace(-9, np.log10(longest), 400)])
-    solution = solve_ivp(
-        rhs,
-        (0.0, longest),
-        np.asarray(initial, dtype=float),
-        method="LSODA",
-        t_eval=times,
-        rtol=1.0e-6,
-        atol=1.0e-30,
-    )
+    # LSODA is quick but gives up on explosive chains such as H2 + O2; BDF
+    # copes with those, though it crawls near equilibrium.
+    for method in ("LSODA", "BDF"):
+        solution = solve_ivp(
+            rhs,
+            (0.0, longest),
+            np.asarray(initial, dtype=float),
+            method=method,
+            t_eval=times,
+            rtol=1.0e-6,
+            atol=1.0e-30,
+        )
+        if solution.success:
+            break
     profile = solution.y.T
     change = np.abs(profile - profile[0]).sum(axis=1)
     if not solution.success or change[-1] <= 0.0:
