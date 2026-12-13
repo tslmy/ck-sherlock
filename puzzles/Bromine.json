@@ -14,13 +14,46 @@
         "HBr": -53400.0
     },
     "coefficient_array": [
-        [-1.0, 2.0, 0.0, 0.0, 0.0],
-        [0.0, -1.0, 1.0, -1.0, 1.0],
-        [-1.0, 1.0, 1.0, 0.0, -1.0],
-        [0.0, -1.0, 1.0, 0.0, -1.0],
-        [0.0, 0.0, 0.0, -1.0, 2.0]
+        [
+            1.0,
+            -2.0,
+            0.0,
+            0.0,
+            0.0
+        ],
+        [
+            0.0,
+            1.0,
+            -1.0,
+            1.0,
+            -1.0
+        ],
+        [
+            -1.0,
+            1.0,
+            1.0,
+            0.0,
+            -1.0
+        ],
+        [
+            0.0,
+            -1.0,
+            1.0,
+            0.0,
+            -1.0
+        ],
+        [
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            -2.0
+        ]
     ],
-    "reagents": ["Br2", "H2"],
+    "reagents": [
+        "Br2",
+        "H2"
+    ],
     "reagentPERs": {
         "Br2": [
             true,
@@ -35,6 +68,100 @@
             false,
             false,
             true
+        ]
+    },
+    "temperature": 600.0,
+    "kinetics": {
+        "source": "Rates: Dixon-Lewis et al., Combust. Flame 159 (2012) 528, Table 3 (H + H + M from its supplementary mechanism). Thermo: NIST-JANAF.",
+        "thermo": {
+            "Br2": {
+                "h0": 30910,
+                "s0": 245.468
+            },
+            "Br": {
+                "h0": 111870,
+                "s0": 175.018
+            },
+            "HBr": {
+                "h0": -36443,
+                "s0": 198.7
+            },
+            "H2": {
+                "h0": 0,
+                "s0": 130.68
+            },
+            "H": {
+                "h0": 217999,
+                "s0": 114.716
+            }
+        },
+        "reactions": [
+            [
+                {
+                    "type": "three-body",
+                    "rate-constant": {
+                        "A": 150000000000000.0,
+                        "b": 0.0,
+                        "Ea": -7118
+                    },
+                    "efficiencies": {
+                        "Br2": 0
+                    }
+                },
+                {
+                    "type": "three-body",
+                    "rate-constant": {
+                        "A": 1100000000000000.0,
+                        "b": 0.0,
+                        "Ea": -4383
+                    },
+                    "efficiencies": {
+                        "Br2": 1
+                    },
+                    "default-efficiency": 0
+                }
+            ],
+            [
+                {
+                    "rate-constant": {
+                        "A": 13000000000.0,
+                        "b": 1.05,
+                        "Ea": 682
+                    }
+                }
+            ],
+            [
+                {
+                    "rate-constant": {
+                        "A": 46000000.0,
+                        "b": 2.05,
+                        "Ea": -7553
+                    }
+                }
+            ],
+            [
+                {
+                    "type": "three-body",
+                    "rate-constant": {
+                        "A": 1.9e+21,
+                        "b": -1.87,
+                        "Ea": 0
+                    },
+                    "efficiencies": {
+                        "HBr": 2.7
+                    }
+                }
+            ],
+            [
+                {
+                    "type": "three-body",
+                    "rate-constant": {
+                        "A": 7e+17,
+                        "b": -1.0,
+                        "Ea": 0
+                    }
+                }
+            ]
         ]
     }
 }
