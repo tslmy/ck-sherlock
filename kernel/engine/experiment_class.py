@@ -21,6 +21,7 @@ from scipy.constants import R  # 8.3144621 J / ( mol * K )
 from scipy.integrate import (
     cumulative_trapezoid,
     odeint,
+    solve_ivp,
 )  # solve differential rate equation, we want flat concentrations at long [http://docs.scipy.org/doc/scipy/reference/integrate.html] (the doc for integrate)
 from scipy.optimize import nnls
 
@@ -65,6 +66,9 @@ class Experiment:
     KINETICS_MAX_KEQ_STEPS = 1
     # Passes of the weighted fit in fit_rate_constants_with_known_Keq.
     KNOWN_KEQ_FIT_PASSES = 6
+    # A species whose peak stays below this fraction of the largest peak counts
+    # as a radical in that fit.
+    RADICAL_FRACTION = 1.0e-3
 
     reaction_profile: np.ndarray
 
@@ -124,6 +128,7 @@ class Experiment:
         # stiff=True, since it has no kinetics of its own.
         stiff = self.kinetics is not None if stiff is None else stiff
         self.abserr = Experiment.KINETICS_ABSERR if stiff else Experiment.abserr
+        self.stiff = stiff
         self.max_Keq_steps = (
             Experiment.KINETICS_MAX_KEQ_STEPS if stiff else Experiment.max_Keq_steps
         )
@@ -446,6 +451,21 @@ class Experiment:
                     rtol=Experiment.relerr,
                     ixpr=True,
                 )
+            elif self.stiff:
+                # LSODA (odeint) gives up on explosive chains such as H2 + O2
+                # with radicals near 1e-30; SciPy's BDF solver does not.
+                solution = solve_ivp(
+                    lambda _t, conc: condition_elementary(conc),
+                    (self.time_slicee[0], self.time_slicee[-1]),
+                    ode_conc,
+                    method="BDF",
+                    t_eval=self.time_slicee,
+                    atol=self.abserr,
+                    rtol=Experiment.relerr,
+                )
+                if not solution.success:
+                    logger.error("The ODE solver failed: %s", solution.message)
+                ode_solution = solution.y.T
             else:
                 ode_solution = odeint(
                     condition_elementary,
@@ -726,14 +746,17 @@ class Experiment:
 
     def known_Keq_system(
         self, equilibrium_constants: np.ndarray, time_scale: float = 1.0
-    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """
         This experiment's share of the fit in fit_with_known_Keq_jointly.
 
         Returns the driving force (the integral of fr - br / Keq per reaction, at
-        each time), the change of each species since the start, and the
-        concentrations, all over the fitting window. `time_scale` converts this
-        experiment's time units into the units shared by the joint fit.
+        each time), the change of each species since the start, the
+        concentrations and the stoichiometric coefficients, all over the fitting
+        window. When the experiment has radicals, the change, concentrations and
+        coefficients get one more column: the radicals' total. `time_scale`
+        converts this experiment's time units into the units shared by the joint
+        fit.
         """
         assert self.time_array is not None, "Fitting needs the measured curves."
         all_times = np.asarray(self.time_array)
@@ -755,7 +778,20 @@ class Experiment:
             axis=0,
             initial=0,
         )
-        return driving_force, concentrations - concentrations[0], concentrations
+        change = concentrations - concentrations[0]
+        coefficients = self.coefficient_array
+        # Radicals: species that stay far below the reagents. A chain's fast
+        # propagation steps keep their total constant, so the total isolates
+        # the slow steps that start and end chains, which the per-species
+        # equations drown in noise.
+        peaks = np.abs(concentrations).max(axis=0)
+        radicals = (peaks > 0) & (peaks < Experiment.RADICAL_FRACTION * peaks.max())
+        if radicals.any():
+            total = radicals.astype(float)[:, None]
+            coefficients = np.hstack([coefficients, coefficients @ total])
+            concentrations = np.hstack([concentrations, concentrations @ total])
+            change = np.hstack([change, change @ total])
+        return driving_force, change, concentrations, coefficients
 
     def get_mass_action_imbalance(
         self, emKeq: np.ndarray, slice_of_concentrations: np.ndarray
@@ -990,13 +1026,12 @@ def fit_with_known_Keq_jointly(
         model.known_Keq_system(equilibrium_constants, scale)
         for model, scale in zip(models, time_scales)
     ]
-    coefficient_array = models[0].coefficient_array
     number_of_reactions = models[0].number_of_reactions
 
     rate_constants: Optional[np.ndarray] = None
     for _ in range(Experiment.KNOWN_KEQ_FIT_PASSES):
         designs, targets = [], []
-        for driving_force, change, concentrations in systems:
+        for driving_force, change, concentrations, coefficient_array in systems:
             if rate_constants is None:
                 scale = np.abs(concentrations).max(axis=0)
             else:
