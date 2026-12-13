@@ -38,6 +38,33 @@ function moleculeToAtoms (species, atomsArray, ifReactant) {
 }
 
 /**
+ * Explain which atoms are unbalanced, e.g. "Left has 1 more Br; right has 2 more H".
+ * @param {Object} atomsArray element -> (left count - right count)
+ * @returns {string} empty when balanced
+ */
+export function describeImbalance (atomsArray) {
+  const parts = []
+  for (const element of Object.keys(atomsArray).sort()) {
+    const diff = atomsArray[element]
+    if (diff !== 0) {
+      parts.push(`${diff > 0 ? 'Left' : 'Right'} has ${Math.abs(diff)} more ${element}`)
+    }
+  }
+  return parts.join('; ')
+}
+
+/**
+ * Remember why a row is unbalanced; checkOverallBalance lists these under the table.
+ * @param {jQuery} row
+ * @param {string} message
+ */
+function showImbalance (row, message) {
+  const [r1, r2, p1, p2] = $('td>select', row).toArray().map((s) => s.value)
+  const text = `${[r1, r2].filter(Boolean).join(' + ')} = ${[p1, p2].filter(Boolean).join(' + ')}`
+  row.data('imbalance', message ? `${text}: ${message}` : '')
+}
+
+/**
  * Check if a reaction row is balanced and update its style.
  * @param {jQuery} row
  * @returns {boolean}
@@ -56,6 +83,7 @@ export function checkBalance (row) {
     (cells[0].value === cells[3].value && cells[1].value === cells[2].value)
   ) {
     row.removeClass('bg-danger-subtle bg-success-subtle')
+    showImbalance(row, '')
     return false
   } else {
     let ifBalanced = true
@@ -70,6 +98,7 @@ export function checkBalance (row) {
     } else {
       row.addClass('bg-danger-subtle').removeClass('bg-success-subtle')
     }
+    showImbalance(row, describeImbalance(atomsArray))
     return ifBalanced
   }
 }
@@ -79,6 +108,10 @@ export function checkBalance (row) {
  * @param {string} buttonSelector
  */
 export function checkOverallBalance (buttonSelector) {
+  const notes = $('#elementaryReactionsTbody>tr.bg-danger-subtle')
+    .toArray()
+    .map((row) => $('<div></div>').text($(row).data('imbalance') || ''))
+  $('#balanceFeedback').empty().append(notes)
   if (
     $('#elementaryReactionsTbody>tr.bg-danger-subtle').length === 0 &&
     $('#elementaryReactionsTbody>tr.bg-success-subtle').length > 0

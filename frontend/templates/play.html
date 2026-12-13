@@ -8,12 +8,32 @@
   <h1>Puzzle: <span id="puzzleTitle"></span></h1>
   <p class="fs-5 text-secondary mb-2" id="overall"></p>
   <div class="alert alert-danger d-none" id="loadError" role="alert"></div>
-  <div class="pt-3 pb-2" id="instruction">
-    <p>Take a look at all the species available in this puzzle. Try coming up with as many elementary reactions as you can!</p>
-    <p>When you have composed at least one <a href="https://chem.libretexts.org/Bookshelves/Physical_and_Theoretical_Chemistry_Textbook_Maps/Supplemental_Modules_(Physical_and_Theoretical_Chemistry)/Kinetics/03%3A_Rate_Laws/3.02%3A_Reaction_Mechanisms/3.2.01%3A_Elementary_Reactions">elementary reaction</a> and all elementary reactions are balanced (indicated by a faint green background behind those rows), the "Plot" button will be available. Once you click it, we'll run the experiment in two ways: with the correct answer (that is, all elementary reactions) and with your answer. Then, we will plot the results: the correct answer will be shown in solid curves, while your answer will be shown in dashed curves. You can then compare the two and see how well you did.</p>
-    <p>The experiments are conducted as if several species has been sitting in their own canister or beaker and then put together. For these "starting species", you can specify the starting concentrations and temperatures of some species. You can also tweak the "ambient" temperature of the reaction.</p>
-    <p>Since some species spontaneously react with itself, we will always run pre-equilibration for each of the starting species. This will affect the starting concentrations of any species involved, so the curves may not start at the concentrations you specified.</p>
-    <p class="text-secondary">The simulation runs in your browser. The first plot takes a while, because your browser downloads Python, NumPy and SciPy first.</p>
+  <div class="pt-2 pb-3" id="instruction">
+    <p class="lead mb-2" id="goal">
+      Your goal: find the <a href="https://chem.libretexts.org/Bookshelves/Physical_and_Theoretical_Chemistry_Textbook_Maps/Supplemental_Modules_(Physical_and_Theoretical_Chemistry)/Kinetics/03%3A_Rate_Laws/3.02%3A_Reaction_Mechanisms/3.2.01%3A_Elementary_Reactions">elementary steps</a>
+      behind this reaction. Build them below and press <b>Plot</b>: we run the true mechanism and yours side by side, and score how closely your curves follow the true ones.
+    </p>
+    <div class="accordion" id="howToPlay">
+      <div class="accordion-item">
+        <h2 class="accordion-header">
+          <button class="accordion-button collapsed py-2" type="button" data-bs-toggle="collapse" data-bs-target="#howToPlayBody" aria-expanded="false" aria-controls="howToPlayBody">
+            How to play
+          </button>
+        </h2>
+        <div id="howToPlayBody" class="accordion-collapse collapse" data-bs-parent="#howToPlay">
+          <div class="accordion-body">
+            <ol class="mb-2">
+              <li>Each row is one elementary step: up to two species react to give up to two species. Pick them from the lists, or drag a species name onto a list.</li>
+              <li>A row turns green when it is balanced and red when it is not. <b>Plot</b> needs at least one green row and no red ones. Untick <b>Use</b> to leave a row out of a run.</li>
+              <li>After <b>Plot</b>, solid curves are the true mechanism and dashed curves are yours. Each try gets its own tab, so you can compare.</li>
+              <li>You can change how much of each starting species goes in, how hot it was, and the temperature of the mix.</li>
+            </ol>
+            <p class="mb-2">Each starting species sits in its own container first, where it may partly react with itself, and only then is everything mixed. So a curve may not start exactly at the amount you typed.</p>
+            <p class="text-secondary mb-0">The simulation runs in your browser. The first plot takes a while, because your browser downloads Python, NumPy and SciPy first.</p>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
   <div class="row">
     <div class="col-lg-8">
