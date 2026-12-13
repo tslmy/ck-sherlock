@@ -25,6 +25,7 @@ known-first-party = ["frontend", "game", "kernel"]
 
 [dependency-groups]
 dev = [
+    "cantera>=3.2",
     "coverage-badge>=1.1.2",
     "deepdiff>=8.5.0",
     "pytest>=8.3.5",

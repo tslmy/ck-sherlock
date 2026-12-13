@@ -6,6 +6,7 @@ from tabulate import tabulate
 
 from kernel.data import (
     condition_class,
+    kinetics,
     puzzle_class,
     reaction_mechanism_class,
     solution_class,
@@ -14,15 +15,29 @@ from kernel.engine import align
 from kernel.engine.driver import run_proposed_experiment, run_true_experiment
 
 
-def score_user_answer(true_data: np.ndarray, user_data: np.ndarray) -> float:
+def score_user_answer(
+    true_data: np.ndarray, user_data: np.ndarray, per_species: bool = False
+) -> float:
     """
     Compare user_data to true_data and return a score as a percentage (100 = perfect match).
-    The score is 100 * (1 - (sum(abs(true-user)) / sum(abs(true))))
+
+    The score is 100 * (1 - (sum(abs(true-user)) / sum(abs(true)))), over all
+    species together. With `per_species`, that ratio is taken for each species
+    and averaged, so a radical at a millionth of the reagents' concentration
+    counts as much as they do.
     """
     true_aligned, user_aligned = align.align_for_scoring(true_data, user_data)
     # Only compare concentrations, not time (assume first row is time)
     diff = np.abs(true_aligned[1:] - user_aligned[1:])
-    denom = np.abs(true_aligned[1:]).sum()
+    size = np.abs(true_aligned[1:])
+    if per_species:
+        totals = size.sum(axis=1)
+        present = totals > 0
+        if not present.any():
+            return 0.0
+        errors = np.minimum(diff.sum(axis=1)[present] / totals[present], 1.0)
+        return float(1.0 - errors.mean()) * 100
+    denom = size.sum()
     if denom == 0:
         return 0.0
     score = 1.0 - (diff.sum() / denom)
@@ -54,12 +69,15 @@ def run_experiments(
     puzzle_definition: dict,
     temperature: float,
     diag: bool = False,
+    report: dict | None = None,
 ) -> tuple[np.ndarray, np.ndarray | None, float]:
     """
     Run the true mechanism and the player's proposed mechanism.
 
     Returns the true data, the player's data (None if their model failed) and the
     score. Each data array has time in row 0 and one row per species after it.
+    If `report` is a dict, it receives "seconds_per_time_unit" (None unless the
+    puzzle has published kinetics).
     """
     logger = logging.getLogger(data["jobID"]).getChild("run_experiments")
     temperature = read_number(temperature, "The reaction temperature")
@@ -76,6 +94,12 @@ def run_experiments(
     num_mol = len(species_list)
     logger.info(
         "        %i species are involved. They are: %s", num_mol, " ".join(species_list)
+    )
+    # Published rate parameters, if the puzzle has them.
+    puzzle_kinetics = (
+        kinetics.Kinetics.from_dict(puzzle_definition["kinetics"], species_list)
+        if "kinetics" in puzzle_definition
+        else None
     )
     #           (1.2) data about the reagents, used in pre-equilibrium computations:
     #         - - - - - - - - - - - - - - -
@@ -97,11 +121,13 @@ def run_experiments(
                     puzzle_definition,
                     reagent,
                     species_list,
+                    puzzle_kinetics,
                 ),
             )
             for reagent, PERsToggles in puzzle_definition["reagentPERs"].items()
         ],
         Ea=puzzle_definition.get("transition_state_energies", None),
+        kinetics=puzzle_kinetics,
     )
     logger.info("    (1) Puzzle Instance successfully created.")
     #    (2) Instance of the Condition class:
@@ -181,19 +207,30 @@ def run_experiments(
 
     logger.info("             simulating...")
     true_data: np.ndarray = run_true_experiment(
-        data["jobID"], this_puzzle, this_condition, diag=diag
+        data["jobID"], this_puzzle, this_condition, diag=diag, report=report
     )
     logger.info("         (b) User Model then:")
 
     logger.info("             simulating...")
     # if we are simulating the true_model then solution argument is none
     user_data: np.ndarray | None = run_proposed_experiment(
-        data["jobID"], this_condition, this_solution, true_data, diag=diag
+        data["jobID"],
+        this_condition,
+        this_solution,
+        true_data,
+        diag=diag,
+        kinetics=puzzle_kinetics,
     )
     if user_data is None:
         logger.error("             The model you proposed failed.")
 
-    score = score_user_answer(true_data, user_data) if user_data is not None else 0.0
+    # With published kinetics, radicals are many orders of magnitude below the
+    # reagents, so the whole-mixture score would ignore them.
+    score = (
+        score_user_answer(true_data, user_data, per_species=puzzle_kinetics is not None)
+        if user_data is not None
+        else 0.0
+    )
     return true_data, user_data, score
 
 
@@ -207,12 +244,15 @@ def simulate(
 
     `data` is the request the play page builds (jobID, reactions, temperature,
     conditions). The result holds the species names in index order, one shared time
-    axis, the true and the player's concentrations per species (the player's are
-    None if their model failed) and the score in percent.
+    axis (in seconds when `time_unit` is "s"), the true and the player's
+    concentrations per species (the player's are None if their model failed) and
+    the score in percent.
     """
+    report: dict = {}
     true_data, user_data, score = run_experiments(
-        data, puzzle_definition, data["temperature"]
+        data, puzzle_definition, data["temperature"], report=report
     )
+    seconds_per_time_unit = report.get("seconds_per_time_unit")
     if user_data is not None:
         # Put both runs on the player's time axis, as the plots always did.
         true_data = align.make_same_length(data["jobID"], true_data, user_data)
@@ -224,7 +264,9 @@ def simulate(
     )
     return {
         "species": species,
-        "time": true_sampled[0].tolist(),
+        # In seconds for a puzzle with published kinetics, else in time units.
+        "time": (true_sampled[0] * (seconds_per_time_unit or 1.0)).tolist(),
+        "time_unit": "s" if seconds_per_time_unit else None,
         "true": true_sampled[1:].tolist(),
         "user": user_data[:, ::stride][1:].tolist() if user_data is not None else None,
         "score": float(score),
@@ -237,6 +279,7 @@ def make_reaction_mechanism_for_reagent(
     puzzle_definition: dict,
     reagent: str,
     species_list: list[str],
+    puzzle_kinetics: kinetics.Kinetics | None = None,
 ):
     """
     Make a reaction mechanism for the natural reaction of the reagent when sitting idle in a canister/beaker.
@@ -254,6 +297,7 @@ def make_reaction_mechanism_for_reagent(
         )
         if is_involved
     ]
+    rows = [i for i, is_involved in enumerate(is_each_involved) if is_involved]
     if not pre_equl_elem_rxns:
         logger.info(
             f'            For the reagent #{reagent_id} "{reagent}", no pre-equilibration is needed.'
@@ -293,5 +337,10 @@ def make_reaction_mechanism_for_reagent(
         reagent_species_list,
         pre_equl_elem_rxns,
         puzzle_definition["energy_dict"],
+        kinetics=(
+            puzzle_kinetics.subset(rows, reagent_species_list)
+            if puzzle_kinetics is not None and rows
+            else None
+        ),
     )
     return reaction_mechanism

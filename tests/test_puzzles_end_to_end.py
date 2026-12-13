@@ -41,7 +41,7 @@ def run(puzzle_name: str, reactions: list[list[str]]):
     data = {
         "jobID": f"test-{puzzle_name}",
         "reactions": reactions,
-        "temperature": 298.15,
+        "temperature": puzzle.get("temperature", 298.15),
         "conditions": [
             {"name": reagent, "amount": 1.0, "temperature": 298.15}
             for reagent in puzzle["reagentPERs"]
@@ -67,3 +67,12 @@ def test_partial_answer_scores_lower(puzzle_name):
     reactions = reactions_from_coefficients(load_puzzle(puzzle_name))
     score = run(puzzle_name, reactions[:1])["score"]
     assert 0.0 <= score < 90.0
+
+
+def test_one_step_bromine_answer_scores_lower_than_the_chain():
+    # With published kinetics the radicals count in the score, so the textbook
+    # "wrong answer" H2 + Br2 -> 2 HBr no longer scores near 100.
+    chain = run("Bromine", reactions_from_coefficients(load_puzzle("Bromine")))
+    one_step = run("Bromine", [["H2", "Br2", "HBr", "HBr"]])
+    assert chain["score"] > 99.0
+    assert one_step["score"] < 70.0

@@ -86,7 +86,15 @@ class reaction_mechanism(json_base_class.Json_base):
         return cls(1, 1, ["H"], np.array([[0.0]]))
 
     def __init__(
-        self, num_rxn, num_species, mol_list, rxn_array, reagEnrg, *args, **kw_args
+        self,
+        num_rxn,
+        num_species,
+        mol_list,
+        rxn_array,
+        reagEnrg,
+        *args,
+        kinetics=None,
+        **kw_args,
     ):
         # handle molecule JSON serialization properly
         self.JSON_Encoder = molecular_species.mol_JSON_Encoder
@@ -115,6 +123,9 @@ class reaction_mechanism(json_base_class.Json_base):
         self.coefficient_array = np.array(rxn_array, dtype=float)
         self.reactant_coefficient_array = None
         self.product_coefficient_array = None
+        # Published rate parameters (kernel.data.kinetics.Kinetics), or None to
+        # derive the rates from the species energies.
+        self.kinetics = kinetics
         super().__init__(*args, **kw_args)
 
     def __eq__(self, other):

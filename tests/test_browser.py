@@ -12,7 +12,7 @@ def make_request(puzzle: dict, job_id: str) -> dict:
     return {
         "jobID": job_id,
         "reactions": reactions_from_coefficients(puzzle),
-        "temperature": 298.15,
+        "temperature": puzzle.get("temperature", 298.15),
         "conditions": [
             {"name": reagent, "amount": 1.0, "temperature": 298.15}
             for reagent in puzzle["reagentPERs"]

@@ -16,14 +16,14 @@ const HEIGHT = 260
 
 const fmt = (value) => (value == null ? '–' : Number(value).toPrecision(4))
 
-function baseOptions (title, width, height) {
+function baseOptions (title, width, height, timeUnit) {
   return {
     title,
     width,
     height,
     scales: { x: { time: false } },
     axes: [
-      { label: 'time', stroke: '#6c757d', grid: { stroke: '#eceff1', width: 1 } },
+      { label: timeUnit ? `time (${timeUnit})` : 'time', stroke: '#6c757d', grid: { stroke: '#eceff1', width: 1 } },
       { label: 'concentration', stroke: '#6c757d', grid: { stroke: '#eceff1', width: 1 } }
     ],
     cursor: { drag: { x: true, y: false } },
@@ -43,7 +43,7 @@ export function drawIndividual (container, result) {
   result.species.forEach((name, i) => {
     const cell = document.createElement('div')
     grid.appendChild(cell)
-    const options = baseOptions(name, cell.clientWidth, HEIGHT)
+    const options = baseOptions(name, cell.clientWidth, HEIGHT, result.time_unit)
     options.series = [{ label: 'time', value: (u, v) => fmt(v) }, line('true', TRUE_COLOR, false)]
     const data = [result.time, result.true[i]]
     if (result.user) {
@@ -57,7 +57,7 @@ export function drawIndividual (container, result) {
 
 /** All species on one chart, one colour per species. */
 export function drawCombined (container, result) {
-  const options = baseOptions('All species', container.clientWidth, HEIGHT * 2)
+  const options = baseOptions('All species', container.clientWidth, HEIGHT * 2, result.time_unit)
   options.series = [{ label: 'time', value: (u, v) => fmt(v) }]
   const data = [result.time]
   result.species.forEach((name, i) => {

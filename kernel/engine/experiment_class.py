@@ -10,6 +10,7 @@ import numpy as np
 import numpy.ma as ma
 from tabulate import tabulate
 
+from kernel.data import kinetics as KINETICS
 from kernel.data.reaction_mechanism_class import reaction_mechanism
 from . import handy_functions as HANDY
 
@@ -18,8 +19,10 @@ from . import handy_functions as HANDY
 # constants we import to help with integration
 from scipy.constants import R  # 8.3144621 J / ( mol * K )
 from scipy.integrate import (
+    cumulative_trapezoid,
     odeint,
 )  # solve differential rate equation, we want flat concentrations at long [http://docs.scipy.org/doc/scipy/reference/integrate.html] (the doc for integrate)
+from scipy.optimize import nnls
 
 # suppress tiny numbers, numbers appear as zero if < 1E-12
 np.set_printoptions(suppress=True)
@@ -50,6 +53,19 @@ class Experiment:
     RATE_CONSTANT_EXTRACTION_START_POINT = 0.0
     RATE_CONSTANT_EXTRACTION_END_POINT = 12.0
 
+    # With published kinetics, time is rescaled so that half of the reaction is
+    # over after this many time units, whatever the real speed.
+    KINETICS_HALF_TIME = 10.0
+    # Radical concentrations can be 1e-15 of the reagents', so the solver's
+    # absolute tolerance must sit far below them.
+    KINETICS_ABSERR = 1.0e-30
+    # Radicals keep the Keq of each step from settling, so the plateau search
+    # would always run all max_Keq_steps windows. One window, 30 half-times,
+    # shows the whole reaction.
+    KINETICS_MAX_KEQ_STEPS = 1
+    # Passes of the weighted fit in fit_rate_constants_with_known_Keq.
+    KNOWN_KEQ_FIT_PASSES = 6
+
     reaction_profile: np.ndarray
 
     def __init__(
@@ -60,6 +76,7 @@ class Experiment:
         rxn_profile: Optional[np.ndarray] = None,
         Keq_threshold: Optional[float] = None,
         mass_balance_threshold: Optional[float] = None,
+        stiff: Optional[bool] = None,
     ):
         # required puzzle variables
         self.species_array = input_reaction_mechanism.get_name_set()
@@ -96,6 +113,20 @@ class Experiment:
         self.species_energy_array = input_reaction_mechanism.get_energy_set()
 
         self.activated_energy_array = input_reaction_mechanism.transition_state_energies
+        # Published rate parameters, if the mechanism has them (see kernel/data/kinetics.py).
+        self.kinetics: Optional[KINETICS.Kinetics] = getattr(
+            input_reaction_mechanism, "kinetics", None
+        )
+        # Seconds per time unit; set when the published kinetics are used.
+        self.time_unit: Optional[float] = None
+        # A stiff experiment has radicals at tiny concentrations, as a puzzle with
+        # published kinetics does. The player's model of such a puzzle passes
+        # stiff=True, since it has no kinetics of its own.
+        stiff = self.kinetics is not None if stiff is None else stiff
+        self.abserr = Experiment.KINETICS_ABSERR if stiff else Experiment.abserr
+        self.max_Keq_steps = (
+            Experiment.KINETICS_MAX_KEQ_STEPS if stiff else Experiment.max_Keq_steps
+        )
         self.reactant_energy_array = None
         self.product_energy_array = None
 
@@ -222,6 +253,9 @@ class Experiment:
         """
         Calculates the rate constants for each reaction; using the species energy, the activated energy.
         """
+        if self.kinetics is not None:
+            self.find_published_rate_constants()
+            return
         # create the Er and Ep from the provided Es
         self.find_Er()
         self.find_Ep()
@@ -245,12 +279,57 @@ class Experiment:
             self.reactant_rate_constants / self.product_rate_constants
         )
 
+    def find_published_rate_constants(self):
+        """
+        Take the rate constants from the published kinetics at this temperature.
+
+        The forward rates come from the Arrhenius parameters, the reverse rates from
+        the real equilibrium constants. Time is then rescaled so that half of the
+        reaction is over after KINETICS_HALF_TIME units.
+        """
+        equilibrium_constants = self.kinetics.equilibrium_constants(
+            self.coefficient_array, self.temp
+        )
+        if self.time_unit is None:
+            per_second = KINETICS.make_rate_function(
+                self.coefficient_array,
+                self.reactant_coefficient_array,
+                self.product_coefficient_array,
+                self.kinetics.channels(self.reactant_coefficient_array, self.temp, 1.0),
+                equilibrium_constants,
+            )
+            half_time = KINETICS.half_reaction_time(
+                per_second, self.coefficient_array, self.reaction_profile[0]
+            )
+            self.time_unit = half_time / Experiment.KINETICS_HALF_TIME
+        self.rate_channels = self.kinetics.channels(
+            self.reactant_coefficient_array, self.temp, self.time_unit
+        )
+        owners, constants, needs_m, efficiencies = self.rate_channels
+        # For the log: [M] counts as 1 here.
+        self.reactant_rate_constants = np.bincount(
+            owners, weights=constants, minlength=self.number_of_reactions
+        )
+        self.product_rate_constants = (
+            self.reactant_rate_constants / equilibrium_constants
+        )
+        self.theoretical_Keq_array = equilibrium_constants
+
     def find_reaction_rate_function(self):
         """
         Creates a reaction rate function based on the reactant and product rate constants.
         This function calculates the reaction rate for each elementary reaction based on the concentrations
         of the reactants and products.
         """
+        if self.kinetics is not None:
+            self.reaction_rate_function = KINETICS.make_rate_function(
+                self.coefficient_array,
+                self.reactant_coefficient_array,
+                self.product_coefficient_array,
+                self.rate_channels,
+                self.theoretical_Keq_array,
+            )
+            return
 
         def reaction_rate(conc):
             reactant_rates = self.reactant_rate_constants * np.prod(
@@ -346,7 +425,7 @@ class Experiment:
 
         # the 'calculation' loop
         logger.info("				Calculating... ")
-        for current_Keq_step in range(1, Experiment.max_Keq_steps + 1):
+        for current_Keq_step in range(1, self.max_Keq_steps + 1):
 
             # if the time_array is not empty then we want to continue from the end of it, otherwise start at 0
             start_time = self.time_array[-1] if (self.time_array is not None) else 0
@@ -362,7 +441,7 @@ class Experiment:
                     ode_conc,
                     self.time_slicee,
                     full_output=diagnostic_output,
-                    atol=Experiment.abserr,
+                    atol=self.abserr,
                     rtol=Experiment.relerr,
                     ixpr=True,
                 )
@@ -371,7 +450,7 @@ class Experiment:
                     condition_elementary,
                     ode_conc,
                     self.time_slicee,
-                    atol=Experiment.abserr,
+                    atol=self.abserr,
                     rtol=Experiment.relerr,
                 )
             # only compare the previous Keq with the current Keq if we have a previous Keq
@@ -425,9 +504,10 @@ class Experiment:
             ode_conc = self.reaction_profile[-1, :]
         # if we don't break from the loop then we didn't reach a 'plateau' as defined by our
         else:
-            HANDY.warning(
-                "				We reached our max_Keq_steps without finding an 'appropriate' Keq"
-            )
+            if self.max_Keq_steps > 1:
+                HANDY.warning(
+                    "				We reached our max_Keq_steps without finding an 'appropriate' Keq"
+                )
 
     def slice_array_by_time(
         self,
@@ -704,6 +784,86 @@ class Experiment:
             raise HANDY.NegativeCoefficientException(check)
 
         return self.rate_constant_array
+
+    def fit_rate_constants_with_known_Keq(
+        self, equilibrium_constants: np.ndarray, job_id: str = "unknown job"
+    ) -> np.ndarray:
+        """
+        Fit forward rate constants to the measured curves, knowing each Keq.
+
+        This is the fit for puzzles with published kinetics. Thermochemistry is
+        public knowledge, so each proposed reaction's Keq comes from real data, and
+        only one rate constant per reaction is unknown. The curves then obey
+
+            C(t) - C(0) = sum over reactions of  nu * kf * integral of (fr - br / Keq) dt
+
+        which is linear in kf, so non-negative least squares solves it. The integral
+        form is far less noisy than finite differences.
+
+        Radicals sit in a quasi-steady state: their concentrations are tiny but the
+        rates through them are not. Each species' equation is therefore weighted by
+        how much flows through it, estimated from the previous pass; the first pass
+        weights by concentration.
+        """
+        logger = logging.getLogger(job_id).getChild("fit_rate_constants_with_known_Keq")
+        assert self.time_array is not None, "Fitting needs the measured curves."
+        all_times = np.asarray(self.time_array)
+        start = Experiment.RATE_CONSTANT_EXTRACTION_START_POINT
+        end = Experiment.RATE_CONSTANT_EXTRACTION_END_POINT
+        in_window = (all_times >= start) & (all_times <= end)
+        times, index = np.unique(all_times[in_window], return_index=True)
+        concentrations = self.reaction_profile[in_window][index]
+
+        forward = np.prod(
+            concentrations[:, None, :] ** self.reactant_coefficient_array[None], axis=2
+        )
+        backward = np.prod(
+            concentrations[:, None, :] ** self.product_coefficient_array[None], axis=2
+        )
+        driving_force = cumulative_trapezoid(
+            forward - backward / equilibrium_constants, times, axis=0, initial=0
+        )
+        change = concentrations - concentrations[0]
+
+        rate_constants = None
+        for _ in range(Experiment.KNOWN_KEQ_FIT_PASSES):
+            if rate_constants is None:
+                scale = np.abs(concentrations).max(axis=0)
+            else:
+                flow = np.abs(rate_constants * driving_force)[:, :, None] * np.abs(
+                    self.coefficient_array
+                )[None]
+                scale = flow.sum(axis=1).max(axis=0)
+            # A species that neither changes nor carries flow tells nothing;
+            # give it the largest scale so it cannot dominate.
+            scale = np.where(scale > 0, scale, scale.max() if scale.max() > 0 else 1.0)
+            weight = 1.0 / scale
+            design = np.stack(
+                [
+                    (
+                        self.coefficient_array[r][None, :]
+                        * driving_force[:, r][:, None]
+                        * weight
+                    ).ravel()
+                    for r in range(self.number_of_reactions)
+                ],
+                axis=1,
+            )
+            norms = np.linalg.norm(design, axis=0)
+            norms[norms == 0] = 1.0
+            solution, _ = nnls(design / norms, (change * weight).ravel())
+            rate_constants = solution / norms
+
+        self.reactant_rate_constants = rate_constants
+        self.product_rate_constants = rate_constants / equilibrium_constants
+        self.theoretical_Keq_array = equilibrium_constants
+        logger.info(
+            f"			forward rate constants: {self.reactant_rate_constants}\n"
+            f"           backward rate constants: {self.product_rate_constants}"
+        )
+        return np.column_stack(
+            [self.reactant_rate_constants, self.product_rate_constants]
+        )
 
     def get_mass_action_imbalance(
         self, emKeq: np.ndarray, slice_of_concentrations: np.ndarray

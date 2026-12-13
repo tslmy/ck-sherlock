@@ -7,8 +7,30 @@ Each `*.json` file is one puzzle, and its file name is the puzzle's name. The fi
 - `energy_dict`: each species' energy (see below).
 - `reagents` and `reagentPERs`: the species a player can start with, and for each, which reactions run while it sits on its own (pre-equilibration), one boolean per reaction.
 - `transition_state_energies` (optional): `"low"`, `"medium"` or `"high"` per reaction.
+- `kinetics` (optional): published rate constants and thermochemistry for the true mechanism (see below).
+- `temperature` (optional): the reaction temperature, in kelvin, that the play page starts at.
 
 The site's create page builds this file and checks it; add the file here in a pull request to publish it.
+
+## Published kinetics
+
+A puzzle with a `kinetics` block simulates its true mechanism with real rate
+constants instead of the rescaled energies below. The format, with Cantera's
+field names, is documented in `kernel/data/kinetics.py`; `Bromine.json` is the
+example. In short:
+
+- `thermo`: each species' `h0` (ΔfH°, J/mol) and `s0` (S°, J/(mol·K)) at 298.15 K.
+- `reactions`: for each row of `coefficient_array`, in the row's direction, a list
+  of Cantera-style reactions (`rate-constant` with `A` in cm, mol, s, `b`, and `Ea`
+  in J/mol; `type: three-body` with `efficiencies` where the source has them).
+
+An amount of 1 is a partial pressure of 1 bar. Time is rescaled per experiment so
+that half of the reaction is over at 10 time units; the charts show seconds. The
+player's reactions get their equilibrium constants from the same thermochemistry,
+and the score averages the error of each species, so radicals count.
+
+`tests/test_kinetics_against_cantera.py` rebuilds each such puzzle in Cantera and
+checks the equilibrium constants and the true curves.
 
 ## Energies
 

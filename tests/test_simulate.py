@@ -52,7 +52,7 @@ def test_simulate_returns_drawable_series():
         "jobID": "test-simulate",
         "puzzle": "Bromine",
         "reactions": reactions_from_coefficients(puzzle),
-        "temperature": 298.15,
+        "temperature": puzzle.get("temperature", 298.15),
         "conditions": [
             {"name": reagent, "amount": 1.0, "temperature": 298.15}
             for reagent in puzzle["reagentPERs"]

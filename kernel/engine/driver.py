@@ -13,6 +13,7 @@ from . import handy_functions as HANDY
 import numpy as np
 
 from ..data import (
+    kinetics as kinetics_module,
     solution_class,
     condition_class,
     reaction_mechanism_class,
@@ -42,7 +43,14 @@ def run_true_experiment(
     puzzle: puzzle_class.puzzle,
     condition: condition_class.Condition,
     diag=False,
+    report: Optional[dict] = None,
 ) -> np.ndarray:
+    """
+    Simulate the puzzle's true mechanism.
+
+    If `report` is a dict, it receives "seconds_per_time_unit": how many seconds one
+    time unit stands for when the puzzle has published kinetics, else None.
+    """
     logger = logging.getLogger(job_id).getChild("run_true_experiment")
     logger.info("            First, pre-equilibrate every reagent:")
     for reagent_name, mechanism in puzzle.reagent_dict.items():
@@ -74,6 +82,14 @@ def run_true_experiment(
         "            Now we can finally let the actual reaction happen -- let's pour everything into the beaker:"
     )
     equilibrate(job_id, true_model, diag=diag)  # the magical math happens
+    if true_model.time_unit is not None:
+        logger.info(
+            "            With published kinetics at %g K, one time unit is %.3g s.",
+            true_model.temp,
+            true_model.time_unit,
+        )
+    if report is not None:
+        report["seconds_per_time_unit"] = true_model.time_unit
 
     data = [
         ["Starting Concentrations (mol)"] + starting_concentrations,
@@ -223,7 +239,14 @@ def run_proposed_experiment(
     solution: solution_class.solution,
     data: np.ndarray,
     diag=False,
+    kinetics: Optional[kinetics_module.Kinetics] = None,
 ) -> Optional[np.ndarray]:
+    """
+    Fit the player's mechanism to the true curves in `data`, then simulate it.
+
+    With `kinetics` (the puzzle's published kinetics), each proposed reaction's
+    Keq comes from real thermochemistry and only the forward rates are fitted.
+    """
     logger = logging.getLogger(job_id).getChild("run_proposed_experiment")
 
     proposed_model = experiment_class.Experiment(
@@ -231,55 +254,17 @@ def run_proposed_experiment(
         condition.reaction_temperature,
         input_time=data[0],
         rxn_profile=data[1:].T,
+        stiff=kinetics is not None,
     )
-    try:
-        # try to find the rate constants
-        rate_constants = proposed_model.get_matrix_rate_solution(job_id=job_id)
-        logger.debug("Rate Constants: %s", rate_constants)
-    # try to handle bad rate constants
-    except HANDY.NegativeCoefficientException as u_error:
-        bad_rxn = np.flatnonzero(u_error.value)
-
-        # if more than one reaction has forward and backward rate constants of negative value then crash
-        if bad_rxn.size > 1:
-
-            logger.info(
-                "An issue has been detected. Reactions "
-                + str(bad_rxn + 1)
-                + " are unstable.\n Cannot proceed with user reaction, input new reaction."
-            )
-            return None
-        # if only one reaction is 'bad' then try to remove it and solve again
-        elif bad_rxn.size == 1:
-            # Removing the only proposed reaction would leave nothing to simulate.
-            if proposed_model.number_of_reactions == 1:
-                logger.info(
-                    "An issue has been detected. Your only reaction is unstable.\n"
-                    " Cannot proceed with user reaction, input new reaction."
-                )
-                return None
-
-            logger.info(
-                "An issue has been detected. Reaction "
-                + str(bad_rxn[0] + 1)
-                + " is unstable. \n Trying to correct simulation by removing reaction."
-            )
-            try:
-                proposed_model.remove_rxn(bad_rxn[0])
-
-                # try to find the rate constants again
-                rate_constants = proposed_model.get_matrix_rate_solution(job_id=job_id)
-
-            # if we fail again then crash
-            except HANDY.NegativeCoefficientException:
-                logger.error(
-                    "Another issue has been detected. Reaction "
-                    + str(bad_rxn[0] + 1)
-                    + " is unstable. \n Cannot proceed, crashing."
-                )
-                return None
-
-        # completed try successfully
+    if kinetics is not None:
+        proposed_model.fit_rate_constants_with_known_Keq(
+            kinetics.equilibrium_constants(
+                proposed_model.coefficient_array, proposed_model.temp
+            ),
+            job_id=job_id,
+        )
+    elif not fit_from_plateau(job_id, proposed_model):
+        return None
 
     # find the reaction rate
     proposed_model.find_reaction_rate_function()
@@ -320,3 +305,62 @@ def run_proposed_experiment(
     return np.transpose(
         np.column_stack([proposed_model.time_array, proposed_model.reaction_profile])
     )
+
+
+def fit_from_plateau(
+    job_id: str, proposed_model: experiment_class.Experiment
+) -> bool:
+    """
+    Fit the proposed model's rate constants, taking each Keq from the plateau of
+    the true curves. Drops one unstable reaction if needed; False if that fails.
+    """
+    logger = logging.getLogger(job_id).getChild("run_proposed_experiment")
+    try:
+        # try to find the rate constants
+        rate_constants = proposed_model.get_matrix_rate_solution(job_id=job_id)
+        logger.debug("Rate Constants: %s", rate_constants)
+    # try to handle bad rate constants
+    except HANDY.NegativeCoefficientException as u_error:
+        bad_rxn = np.flatnonzero(u_error.value)
+
+        # if more than one reaction has forward and backward rate constants of negative value then crash
+        if bad_rxn.size > 1:
+
+            logger.info(
+                "An issue has been detected. Reactions "
+                + str(bad_rxn + 1)
+                + " are unstable.\n Cannot proceed with user reaction, input new reaction."
+            )
+            return False
+        # if only one reaction is 'bad' then try to remove it and solve again
+        elif bad_rxn.size == 1:
+            # Removing the only proposed reaction would leave nothing to simulate.
+            if proposed_model.number_of_reactions == 1:
+                logger.info(
+                    "An issue has been detected. Your only reaction is unstable.\n"
+                    " Cannot proceed with user reaction, input new reaction."
+                )
+                return False
+
+            logger.info(
+                "An issue has been detected. Reaction "
+                + str(bad_rxn[0] + 1)
+                + " is unstable. \n Trying to correct simulation by removing reaction."
+            )
+            try:
+                proposed_model.remove_rxn(bad_rxn[0])
+
+                # try to find the rate constants again
+                rate_constants = proposed_model.get_matrix_rate_solution(job_id=job_id)
+
+            # if we fail again then crash
+            except HANDY.NegativeCoefficientException:
+                logger.error(
+                    "Another issue has been detected. Reaction "
+                    + str(bad_rxn[0] + 1)
+                    + " is unstable. \n Cannot proceed, crashing."
+                )
+                return False
+
+        # completed try successfully
+    return True
