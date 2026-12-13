@@ -16,20 +16,19 @@
     {% set badge = {"Tutorial": "text-bg-info", "Starter": "text-bg-success", "Medium": "text-bg-warning", "Hard": "text-bg-danger"} %}
     {% for puzzle in catalog %}
     <div class="col-md-6 col-lg-4 mb-4">
-      <a href="play.html?puzzle={{ puzzle.name | urlencode }}" class="text-decoration-none">
-        <div class="card puzzle-card h-100" data-puzzle="{{ puzzle.name }}">
-          <div class="card-body">
-            <p class="mb-2">
-              <span class="badge {{ badge[puzzle.difficulty] }}">{{ puzzle.difficulty }}</span>
-              {% if loop.first %}<span class="badge text-bg-primary">Start here</span>{% endif %}
-              <span class="badge text-bg-light border progress-badge d-none"></span>
-            </p>
-            <h3 class="card-title h4">{{ puzzle.name }}</h3>
-            <p class="card-text mb-1">{{ puzzle.overall }}</p>
-            <p class="card-text small text-secondary">{{ puzzle.species }} species, {{ puzzle.steps }} steps to find</p>
-          </div>
+      <div class="card puzzle-card h-100" data-puzzle="{{ puzzle.name }}">
+        <div class="card-body">
+          <p class="mb-2">
+            <span class="badge {{ badge[puzzle.difficulty] }}">{{ puzzle.difficulty }}</span>
+            {% if loop.first %}<span class="badge text-bg-primary">Start here</span>{% endif %}
+            <span class="badge text-bg-light border progress-badge d-none"></span>
+          </p>
+          <h3 class="card-title h4"><a href="play.html?puzzle={{ puzzle.name | urlencode }}" class="stretched-link text-reset text-decoration-none">{{ puzzle.name }}</a></h3>
+          <p class="card-text mb-1">{{ puzzle.overall }}</p>
+          <p class="card-text small text-secondary">{{ puzzle.species }} species, {{ puzzle.steps }} steps to find</p>
+          <a href="play.html?puzzle={{ puzzle.name | urlencode }}&amp;sandbox" class="small position-relative z-2">Explore in the sandbox</a>
         </div>
-      </a>
+      </div>
     </div>
     {% endfor %}
   </div>
