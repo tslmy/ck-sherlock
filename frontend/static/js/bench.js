@@ -35,3 +35,12 @@ export function runTables (results, { logTime = false } = {}) {
     return table
   })
 }
+
+/**
+ * The runs a plot scores the player's mechanism against: every finished run, as
+ * {label, temperature, conditions}. Empty if no run has finished.
+ */
+export function scoringRuns (runs) {
+  return runs.filter((run) => run.result && run.mix)
+    .map(({ label, mix }) => ({ label, temperature: mix.temperature, conditions: mix.conditions }))
+}
