@@ -1,6 +1,6 @@
 import { reverseDict, checkBalance, checkOverallBalance } from './shared.js'
 import { drawIndividual, drawCombined, drawRuns, runColor } from './charts.js'
-import { describeRun, scoringRuns } from './bench.js'
+import { describeRun, matchingRun, scoringRuns } from './bench.js'
 import { loadRuns, saveRuns } from './bench-store.js'
 import { describeFolds } from './fold.js'
 import { DIM_HINT, lampIsLit, tooDim } from './lamp.js'
@@ -8,7 +8,7 @@ import { readNumber } from './numbers.js'
 import { initHints, stepsOf } from './hints.js'
 import { nextPuzzle, PASS_MARK, recordScore } from './progress.js'
 import { showRun, summarizeMatches, worstRun } from './results.js'
-import { runPicker } from './run-picker.js'
+import { chartBox, clearCharts, runPicker } from './run-picker.js'
 import { extraSteps, recordStars, showsInCurves, starCard, starText, toStep } from './stars.js'
 import { startTour, startTourOnFirstVisit } from './tour.js'
 /* global $, Sortable, cheet, Worker */
@@ -97,7 +97,7 @@ const finishJob = (jobID, full) => {
   const $picker = runPicker(pane, full, (shown) => {
     results[jobID] = shown
     pane.find('.match-summary').text(summarizeMatches(shown) ?? '')
-    pane.find('div.view_individual, div.view_combined').empty().removeData('drawn')
+    clearCharts(pane)
     updateAllTabViews()
   })
   if ($picker) pane.find('.runs-summary').after($picker)
@@ -190,11 +190,11 @@ const failJob = (jobID, message) => {
  * or half-typed one ("1e") is pointed out here instead of failing deep inside the
  * simulator. Returns null after showing the errors.
  */
-const readMix = () => {
+const readMix = ({ quiet = false } = {}) => {
   const errors = []
   const read = (input, label) => {
     const { value, error } = readNumber(input, label)
-    $(input).toggleClass('is-invalid', Boolean(error))
+    if (!quiet) $(input).toggleClass('is-invalid', Boolean(error))
     if (error) errors.push(error)
     return value
   }
@@ -208,14 +208,26 @@ const readMix = () => {
       return condition
     })
   )
-  $('#inputErrors').text(errors.join(' ')).toggleClass('d-none', errors.length === 0)
+  if (!quiet) $('#inputErrors').text(errors.join(' ')).toggleClass('d-none', errors.length === 0)
   return errors.length ? null : { temperature, conditions, lamp: lampIsLit() }
+}
+
+/**
+ * The run experiment button stays off while the mix is one already on the bench:
+ * the same mix gives the same curves, whatever steps are proposed.
+ */
+const updateRunButton = () => {
+  const mix = readMix({ quiet: true })
+  const same = mix && matchingRun(benchRuns, mix)
+  $('#runExperimentButton').prop('disabled', Boolean(same))
+    .text(same ? `Same as ${same.label}` : 'Run experiment')
+    .attr('title', same ? `This mix is already on the bench as ${same.label}; its curves are in Experiments.` : null)
 }
 
 /** Run the true mechanism alone with this mix, and add it to the experiments. */
 const runExperiment = () => {
   const mix = readMix()
-  if (!mix) return
+  if (!mix || matchingRun(benchRuns, mix)) return
   const run = addRun({ number: runCount + 1, shown: true, mix, result: null })
   saveBench()
   document.getElementById('bench').scrollIntoView({ behavior: 'smooth' })
@@ -268,9 +280,11 @@ const addRun = ({ number, shown, mix, result }) => {
     $row.remove()
     saveBench()
     drawBench()
+    updateRunButton()
   })
   $('#runTbody').append($row)
   $('#bench').removeClass('d-none')
+  updateRunButton()
   return run
 }
 
@@ -292,6 +306,7 @@ const clearBench = () => {
   $('#runTbody').empty()
   saveBench()
   drawBench()
+  updateRunButton()
 }
 
 const finishRun = (run, result) => {
@@ -347,8 +362,8 @@ const plot = function () {
       <p class="runs-summary view_individual view_combined mb-2"></p>
       <p class="match-summary view_individual view_combined"></p>
       <p class="chart-key view_individual view_combined"><span class="swatch"></span>true mechanism <span class="swatch dashed ms-3"></span>yours</p>
-      <div class="view_individual"></div>
-      <div class="view_combined"></div>
+      <div class="charts view_individual"></div>
+      <div class="charts view_combined"></div>
       <pre class="view_info job-log"></pre>
       <div class="card-footer small text-secondary"></div>
     </div>
@@ -453,7 +468,7 @@ const updateAllTabViews = () => {
     const $pane = $(this)
     $pane.find('.view_individual, .view_combined, .view_info').hide()
     $pane.find(`.view_${currentViewType}`).show()
-    const $view = $pane.find(`div.view_${currentViewType}`)
+    const $view = chartBox($pane, currentViewType)
     const result = results[this.id]
     // uPlot needs a visible container to measure, so draw into the active tab only.
     if (result && currentViewType !== 'info' && $pane.hasClass('active') && !$view.data('drawn')) {
@@ -499,6 +514,8 @@ $(async () => {
   $('#addElementaryReaction').on('click', addElementaryReaction)
   $('#plotButton').on('click', plot)
   $('#runExperimentButton').on('click', runExperiment)
+  $(document).on('input', '#conditionTbody input, #reactionTemperature', updateRunButton)
+  $(document).on('click', '#lampSwitch', updateRunButton)
   // A log axis already shows fast and slow stretches together, so the two
   // switches take turns.
   $('#logTimeSwitch').on('change', function () {
