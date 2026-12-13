@@ -4,6 +4,10 @@
 // lamp is read when a run starts.
 
 const KEY = 'ck-sherlock-lamp'
+const DAY = 24 * 60 * 60
+
+/** Holmes's free hint when a run in the dark goes nowhere. */
+export const DIM_HINT = '“Rather dim in here, Watson.” (Free: it is about the lamp, not the chemistry.)'
 
 /** Whether the lamp is lit: as last set in this browser, else lit unless the system prefers dark. */
 export function storedLamp (storage, prefersDark) {
@@ -23,6 +27,22 @@ export function storeLamp (storage, lit) {
   } catch {
     // The lamp just isn't remembered.
   }
+}
+
+/** Seconds until a run has made half of its total change, summed over species. */
+export function halfTime ({ time, true: rows }) {
+  const change = time.map((_, i) => rows.reduce((sum, row) => sum + Math.abs(row[i] - row[0]), 0))
+  const half = change[change.length - 1] / 2
+  return time[change.findIndex((c) => c >= half)]
+}
+
+/**
+ * Whether Holmes should mention the lamp: it was out, the puzzle has steps that
+ * light drives, and half of the run took over a day.
+ */
+export function tooDim (puzzle, lit, result) {
+  const light = puzzle.kinetics?.light ?? []
+  return !lit && light.length > 0 && result.time_unit === 's' && halfTime(result) > DAY
 }
 
 /** The lamp as the page shows it now. */

@@ -1,7 +1,7 @@
 import { reverseDict, checkBalance, checkOverallBalance } from './shared.js'
 import { drawIndividual, drawCombined, drawRuns, runColor } from './charts.js'
 import { describeRun } from './bench.js'
-import { lampIsLit } from './lamp.js'
+import { DIM_HINT, lampIsLit, tooDim } from './lamp.js'
 import { readNumber } from './numbers.js'
 import { initHints } from './hints.js'
 import { nextPuzzle, PASS_MARK, recordScore } from './progress.js'
@@ -160,6 +160,7 @@ const runExperiment = () => {
     label: `Run ${runCount}`,
     color: runColor(runCount - 1),
     shown: true,
+    lamp: mix.lamp,
     result: null
   }
   benchRuns.push(run)
@@ -194,6 +195,10 @@ const finishRun = (run, result) => {
   run.result = result
   $(`#${run.id} .run-status`).remove()
   drawBench()
+  // Once, a free nudge when a run in the dark went nowhere for want of light.
+  if (tooDim(puzzleData, run.lamp, result) && !$('#dimHint').length) {
+    $('#hintList').append($('<li class="list-group-item" id="dimHint"></li>').text(DIM_HINT))
+  }
 }
 
 const failRun = (run, message) => {
