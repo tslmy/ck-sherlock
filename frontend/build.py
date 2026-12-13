@@ -25,6 +25,7 @@ VERSIONS = {
     "sortablejs": "1.15.7",
     "cheet": "0.3.3",
     "uplot": "1.6.32",
+    "driverjs": "1.14.0",
 }
 
 
