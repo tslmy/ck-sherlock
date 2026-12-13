@@ -21,6 +21,7 @@ from scipy.constants import R  # 8.3144621 J / ( mol * K )
 from scipy.integrate import (
     cumulative_trapezoid,
     odeint,
+    solve_ivp,
 )  # solve differential rate equation, we want flat concentrations at long [http://docs.scipy.org/doc/scipy/reference/integrate.html] (the doc for integrate)
 from scipy.optimize import nnls
 
@@ -65,6 +66,9 @@ class Experiment:
     KINETICS_MAX_KEQ_STEPS = 1
     # Passes of the weighted fit in fit_rate_constants_with_known_Keq.
     KNOWN_KEQ_FIT_PASSES = 6
+    # A species whose peak stays below this fraction of the largest peak counts
+    # as a radical in that fit.
+    RADICAL_FRACTION = 1.0e-3
 
     reaction_profile: np.ndarray
 
@@ -124,6 +128,7 @@ class Experiment:
         # stiff=True, since it has no kinetics of its own.
         stiff = self.kinetics is not None if stiff is None else stiff
         self.abserr = Experiment.KINETICS_ABSERR if stiff else Experiment.abserr
+        self.stiff = stiff
         self.max_Keq_steps = (
             Experiment.KINETICS_MAX_KEQ_STEPS if stiff else Experiment.max_Keq_steps
         )
@@ -446,6 +451,21 @@ class Experiment:
                     rtol=Experiment.relerr,
                     ixpr=True,
                 )
+            elif self.stiff:
+                # LSODA (odeint) gives up on explosive chains such as H2 + O2
+                # with radicals near 1e-30; SciPy's BDF solver does not.
+                solution = solve_ivp(
+                    lambda _t, conc: condition_elementary(conc),
+                    (self.time_slicee[0], self.time_slicee[-1]),
+                    ode_conc,
+                    method="BDF",
+                    t_eval=self.time_slicee,
+                    atol=self.abserr,
+                    rtol=Experiment.relerr,
+                )
+                if not solution.success:
+                    logger.error("The ODE solver failed: %s", solution.message)
+                ode_solution = solution.y.T
             else:
                 ode_solution = odeint(
                     condition_elementary,
@@ -825,6 +845,18 @@ class Experiment:
             forward - backward / equilibrium_constants, times, axis=0, initial=0
         )
         change = concentrations - concentrations[0]
+        coefficients = self.coefficient_array
+        # Radicals: species that stay far below the reagents. A chain's fast
+        # propagation steps keep their total constant, so the total isolates
+        # the slow steps that start and end chains, which the per-species
+        # equations drown in noise.
+        peaks = np.abs(concentrations).max(axis=0)
+        radicals = (peaks > 0) & (peaks < Experiment.RADICAL_FRACTION * peaks.max())
+        if radicals.any():
+            total = radicals.astype(float)[:, None]
+            coefficients = np.hstack([coefficients, coefficients @ total])
+            concentrations = np.hstack([concentrations, concentrations @ total])
+            change = np.hstack([change, change @ total])
 
         rate_constants = None
         for _ in range(Experiment.KNOWN_KEQ_FIT_PASSES):
@@ -832,7 +864,7 @@ class Experiment:
                 scale = np.abs(concentrations).max(axis=0)
             else:
                 flow = np.abs(rate_constants * driving_force)[:, :, None] * np.abs(
-                    self.coefficient_array
+                    coefficients
                 )[None]
                 scale = flow.sum(axis=1).max(axis=0)
             # A species that neither changes nor carries flow tells nothing;
@@ -842,7 +874,7 @@ class Experiment:
             design = np.stack(
                 [
                     (
-                        self.coefficient_array[r][None, :]
+                        coefficients[r][None, :]
                         * driving_force[:, r][:, None]
                         * weight
                     ).ravel()
