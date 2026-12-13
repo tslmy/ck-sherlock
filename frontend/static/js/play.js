@@ -311,7 +311,7 @@ const finishRun = (run, result) => {
   run.result = result
   saveBench()
   $(`#${run.id} .run-status`).remove()
-  drawBench()
+  drawBench(run)
 }
 
 const failRun = (run, message) => {
@@ -319,14 +319,19 @@ const failRun = (run, message) => {
 }
 
 /** Redraw the experiments' charts with the runs that are finished and shown. */
-const drawBench = () => {
+const drawBench = (finished) => {
   const runs = benchRuns.filter((run) => run.shown && run.result)
   $('#bench').toggleClass('d-none', benchRuns.length === 0)
   const scored = scoringRuns(benchRuns).length
   $('#plotScope').text(scored ? `Plot will fit your steps to all ${scored} finished run${scored > 1 ? 's' : ''} and score each.` : '')
+  // A run that has just finished draws itself in, unless Skip is pressed.
+  const $skip = $('#skipReplay').addClass('d-none').off('click')
   const folds = drawRuns(document.getElementById('runCharts'), runs, {
     logTime: $('#logTimeSwitch').prop('checked'),
-    fold: $('#foldSwitch').prop('checked')
+    fold: $('#foldSwitch').prop('checked'),
+    replay: Boolean(finished) && runs[runs.length - 1] === finished,
+    onReplay: (skip) => $skip.removeClass('d-none').on('click', skip),
+    onReplayDone: () => $skip.addClass('d-none')
   })
   $('#foldNote').text(runs.length ? describeFolds(folds, runs[0].result.time_unit) : '')
   if (!runs.length && benchRuns.some((run) => run.result)) {

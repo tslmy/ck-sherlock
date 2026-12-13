@@ -26,6 +26,7 @@ VERSIONS = {
     "cheet": "0.3.3",
     "uplot": "1.6.32",
     "driverjs": "1.14.0",
+    "caslon": "5.3.1",
 }
 
 
