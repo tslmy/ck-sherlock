@@ -21,7 +21,7 @@ FRONTEND = ROOT / "frontend"
 # Front-end libraries, loaded from jsDelivr. Pyodide's version is in worker.js.
 VERSIONS = {
     "bootstrap": "5.3.9",
-    "jquery": "3.7.1",
+    "jquery": "3.8.0",
     "sortablejs": "1.15.7",
     "cheet": "0.3.3",
     "uplot": "1.6.32",
