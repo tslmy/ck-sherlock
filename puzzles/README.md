@@ -7,6 +7,7 @@ Each `*.json` file is one puzzle, and its file name is the puzzle's name. The fi
 - `energy_dict`: each species' energy (see below).
 - `reagents` and `reagentPERs`: the species a player can start with, and for each, which reactions run while it sits on its own (pre-equilibration), one boolean per reaction.
 - `transition_state_energies` (optional): `"low"`, `"medium"` or `"high"` per reaction.
+- `temperature` (optional): the reaction temperature, in kelvin, that the play page starts at.
 
 The site's create page builds this file and checks it; add the file here in a pull request to publish it.
 

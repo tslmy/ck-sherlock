@@ -191,6 +191,8 @@ const cheat = () => {
 const escapeHtml = (text) => $('<div>').text(text).html()
 
 const initializePuzzle = (data) => {
+  // A puzzle with real kinetics suggests a temperature at which something happens.
+  if (data.temperature) $('#reactionTemperature').val(data.temperature)
   for (const key of Object.keys(data.coefficient_dict)) {
     emptyElementaryReaction.find('select').append(`<option value="${escapeHtml(key)}">${escapeHtml(key)}</option>`)
   }
