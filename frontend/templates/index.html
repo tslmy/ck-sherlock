@@ -22,6 +22,7 @@
             <p class="mb-2">
               <span class="badge {{ badge[puzzle.difficulty] }}">{{ puzzle.difficulty }}</span>
               {% if loop.first %}<span class="badge text-bg-primary">Start here</span>{% endif %}
+              <span class="badge text-bg-light border progress-badge d-none"></span>
             </p>
             <h3 class="card-title h4">{{ puzzle.name }}</h3>
             <p class="card-text mb-1">{{ puzzle.overall }}</p>
@@ -33,4 +34,7 @@
     {% endfor %}
   </div>
 </div>
+{% endblock %}
+{% block scripts %}
+<script type="module" src="static/js/index.js"></script>
 {% endblock %}

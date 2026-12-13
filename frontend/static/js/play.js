@@ -1,9 +1,11 @@
 import { reverseDict, checkBalance, checkOverallBalance } from './shared.js'
 import { drawIndividual, drawCombined } from './charts.js'
 import { readNumber } from './numbers.js'
+import { nextPuzzle, PASS_MARK, recordScore } from './progress.js'
 /* global $, Sortable, cheet, Worker */
 
 let puzzleData = null
+let puzzleName = null
 let currentViewType = 'individual'
 const results = {} // jobID -> simulation result
 const pending = {} // jobID -> button to re-enable
@@ -69,11 +71,29 @@ const finishJob = (jobID, result) => {
   if (!result.user) {
     pane.prepend('<div class="alert alert-warning">Your mechanism could not be simulated. Only the true curves are shown; see Messages for details.</div>')
   }
+  if (result.user) pane.prepend(verdict(result.score))
   $(`#${jobID}_nav`).text(`Score: ${result.score.toFixed(1)}%`)
   pending[jobID].prop('disabled', false).text('Plot')
   delete pending[jobID]
   if (currentViewType === 'info') setView('individual')
   else updateAllTabViews()
+}
+
+/** A solved banner with a link to the next puzzle, or the best score so far and the pass mark. */
+const verdict = (score) => {
+  const { best, solved } = recordScore(window.localStorage, puzzleName, score)
+  const $alert = $('<div class="alert" role="status"></div>')
+  if (!solved) {
+    return $alert.addClass('alert-info').text(`${score.toFixed(1)}%. ${PASS_MARK}% or more solves the puzzle; your best so far is ${best.toFixed(1)}%.`)
+  }
+  const next = nextPuzzle(JSON.parse($('#catalog').text()), puzzleName)
+  $alert.addClass('alert-success').append($('<b></b>').text(`Solved! ${score.toFixed(1)}% match. `))
+  if (next) {
+    $alert.append('Next: ', $('<a class="alert-link"></a>').attr('href', `play.html?puzzle=${encodeURIComponent(next.name)}`).text(`${next.name} (${next.difficulty})`))
+  } else {
+    $alert.append('That was the last puzzle. ', $('<a class="alert-link" href="./">Back to the list</a>'))
+  }
+  return $alert
 }
 
 const failJob = (jobID, message) => {
@@ -258,6 +278,7 @@ $(async () => {
     return
   }
   puzzleData = loaded.puzzle
+  puzzleName = loaded.name
   $('#puzzleTitle').text(loaded.name)
   document.title = `Puzzle: ${loaded.name} | CKWatson`
   $('input[name="viewType"]').on('change', function () {

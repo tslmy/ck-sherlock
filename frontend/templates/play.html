@@ -61,6 +61,7 @@
 </div>
 {% endblock %}
 {% block scripts %}
+<script type="application/json" id="catalog">{{ catalog | tojson }}</script>
 <script src="https://cdn.jsdelivr.net/npm/uplot@{{ versions.uplot }}/dist/uPlot.iife.min.js"></script>
 <script type="module" src="static/js/play.js"></script>
 {% endblock %}
