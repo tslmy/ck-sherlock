@@ -65,20 +65,16 @@ def read_number(value: object, what: str) -> float:
     return number
 
 
-def run_experiments(
-    data: dict,
-    puzzle_definition: dict,
-    temperature: float,
-    diag: bool = False,
-    report: dict | None = None,
-) -> tuple[np.ndarray, np.ndarray | None, float]:
+def prepare_experiment(
+    data: dict, puzzle_definition: dict, temperature: float
+) -> tuple[puzzle_class.puzzle, condition_class.Condition, kinetics.Kinetics | None]:
     """
-    Run the true mechanism and the player's proposed mechanism.
+    Build the puzzle and the condition of one experiment from a page request.
 
-    Returns the true data, the player's data (None if their model failed) and the
-    score. Each data array has time in row 0 and one row per species after it.
-    If `report` is a dict, it receives "seconds_per_time_unit" (None unless the
-    puzzle has published kinetics).
+    Each entry of data["conditions"] is {name, amount, temperature} for one species
+    the player puts in. A puzzle reagent first sits in a canister of its own at its
+    own temperature, where it may partly react with itself; any other species is
+    poured straight into the mix. A reagent left out goes in at 0.
     """
     logger = logging.getLogger(data["jobID"]).getChild("run_experiments")
     temperature = read_number(temperature, "The reaction temperature")
@@ -87,10 +83,7 @@ def run_experiments(
     #           (1.1) general data:
     elementary_reactions = np.array(puzzle_definition["coefficient_array"], dtype=float)
     # `coefficient_dict` maps species names to their indices in the coefficient array.
-    species_list = sorted(
-        puzzle_definition["coefficient_dict"],
-        key=puzzle_definition["coefficient_dict"].get,
-    )
+    species_list = species_in_order(puzzle_definition)
     num_rxn = len(puzzle_definition["coefficient_array"])
     num_mol = len(species_list)
     logger.info(
@@ -132,25 +125,78 @@ def run_experiments(
     )
     logger.info("    (1) Puzzle Instance successfully created.")
     #    (2) Instance of the Condition class:
-    # rxn_temp = temperature
-    # Each entry in data['conditions'] is of the form:
-    #     [name of the reactant, amount, its fridge temperature]
-    r_names = [reactant["name"] for reactant in data["conditions"]]
+    by_name = {entry["name"]: entry for entry in data["conditions"]}
+    unknown = [name for name in by_name if name not in species_list]
+    if unknown:
+        raise ValueError(f"This puzzle has no species called {', '.join(unknown)}.")
+    r_names = list(puzzle_definition["reagentPERs"])
     r_concs = [
-        read_number(reactant["amount"], f"The concentration of {reactant['name']}")
-        for reactant in data["conditions"]
+        read_number(by_name[name]["amount"], f"The amount of {name}")
+        if name in by_name
+        else 0.0
+        for name in r_names
     ]
     r_temps = [
-        read_number(reactant["temperature"], f"The temperature of {reactant['name']}")
-        for reactant in data["conditions"]
+        read_number(by_name[name]["temperature"], f"The temperature of {name}")
+        if name in by_name
+        else temperature
+        for name in r_names
     ]
+    added = {
+        name: read_number(entry["amount"], f"The amount of {name}")
+        for name, entry in by_name.items()
+        if name not in r_names
+    }
     m_concs = [0.0] * num_mol
-    logger.info("        %i reactants out of %i species.", len(r_names), num_mol)
+    logger.info(
+        "        %i reagents and %i other species out of %i species.",
+        len(r_names),
+        sum(1 for amount in added.values() if amount > 0),
+        num_mol,
+    )
     #         - - - - - - - - - - - - - - -
     this_condition: condition_class.Condition = condition_class.Condition(
-        temperature, species_list, r_names, r_temps, r_concs, m_concs
+        temperature,
+        species_list,
+        r_names,
+        r_temps,
+        r_concs,
+        m_concs,
+        added_concentrations={name: a for name, a in added.items() if a > 0},
     )
     logger.info("    (2) Condition Instance successfully created.")
+    return this_puzzle, this_condition, puzzle_kinetics
+
+
+def species_in_order(puzzle_definition: dict) -> list[str]:
+    """The puzzle's species, in the order of their index in the coefficient array."""
+    return sorted(
+        puzzle_definition["coefficient_dict"],
+        key=puzzle_definition["coefficient_dict"].get,
+    )
+
+
+def run_experiments(
+    data: dict,
+    puzzle_definition: dict,
+    temperature: float,
+    diag: bool = False,
+    report: dict | None = None,
+) -> tuple[np.ndarray, np.ndarray | None, float]:
+    """
+    Run the true mechanism and the player's proposed mechanism.
+
+    Returns the true data, the player's data (None if their model failed) and the
+    score. Each data array has time in row 0 and one row per species after it.
+    If `report` is a dict, it receives "seconds_per_time_unit" (None unless the
+    puzzle has published kinetics).
+    """
+    logger = logging.getLogger(data["jobID"]).getChild("run_experiments")
+    this_puzzle, this_condition, puzzle_kinetics = prepare_experiment(
+        data, puzzle_definition, temperature
+    )
+    species_list = species_in_order(puzzle_definition)
+    num_mol = len(species_list)
     #    (3) Instance of the Solution class:
     coefficient_array_proposed = []
     for each_rxn_proposed in data["reactions"]:
@@ -254,12 +300,8 @@ def simulate(
         true_data = align.make_same_length(data["jobID"], true_data, user_data)
     stride = max(1, true_data.shape[1] // max_points)
     true_sampled = true_data[:, ::stride]
-    species = sorted(
-        puzzle_definition["coefficient_dict"],
-        key=puzzle_definition["coefficient_dict"].get,
-    )
     return {
-        "species": species,
+        "species": species_in_order(puzzle_definition),
         # In seconds for a puzzle with published kinetics, else in time units.
         "time": (true_sampled[0] * (seconds_per_time_unit or 1.0)).tolist(),
         "time_unit": "s" if seconds_per_time_unit else None,
