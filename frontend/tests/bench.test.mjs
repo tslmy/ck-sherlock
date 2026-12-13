@@ -75,4 +75,3 @@ test('the lamp is part of the mix when the mix has one', () => {
   assert.equal(matchingRun(runs, { temperature: 600, conditions, lamp: false }), null)
   assert.equal(matchingRun(runs, { temperature: 600, conditions, lamp: true }).label, 'Run 1')
 })
-
