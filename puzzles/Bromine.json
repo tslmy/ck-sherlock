@@ -1,7 +1,7 @@
 {
     "difficulty": "Medium",
     "overall": "H2 + Br2 → 2 HBr",
-    "par": 5,
+    "par": 4,
     "coefficient_dict": {
         "H": 4,
         "H2": 3,

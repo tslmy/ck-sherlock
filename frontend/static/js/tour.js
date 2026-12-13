@@ -29,11 +29,11 @@ export function tourSteps (tutorial) {
       },
       {
         element: '#runExperimentButton',
-        popover: { title: 'Experiment first', description: 'Run experiment runs only the true mechanism with the mix you set. Change the amounts or the temperature and run again: every run joins the same charts, so you can see what each change does.' }
+        popover: { title: 'Experiment first', description: 'Run experiment runs only the true mechanism with the mix you set, and it is free. Change the amounts or the temperature and run again: every run joins the same charts, so you can see what each change does.' }
       },
       {
         element: '#plotButton',
-        popover: { title: 'Test your steps', description: 'Plot fits your steps to every experiment you ran and scores how closely they follow the true curves in each; with no experiments yet, it uses the mix you set. One set of rate constants has to explain every run at a temperature.' }
+        popover: { title: 'Test your steps', description: 'Plot fits your steps to every experiment you ran and scores how closely they follow the true curves in each. One set of rate constants has to explain every run at a temperature. Each new plot counts toward par, so experiment until you are sure.' }
       },
       results
     ]
@@ -41,6 +41,11 @@ export function tourSteps (tutorial) {
   return [
     { ...overview, popover: { ...overview.popover, description: 'Two NO2 molecules end up as one N2O4. Find the elementary step that does it.' } },
     species,
+    {
+      element: '#runExperimentButton',
+      advanceOn: 'click',
+      popover: { title: 'Run an experiment', description: 'Run experiment shows the true curves for the mix you set. It is free, and the first run downloads Python, so give it a moment.', instruction: 'Press Run experiment.', showButtons: ['close'] }
+    },
     {
       element: '#elementaryReactionsTbody tr:first-child',
       advanceOn: { event: 'change', when: (row) => row.classList.contains('bg-success-subtle') },
@@ -54,7 +59,7 @@ export function tourSteps (tutorial) {
     {
       element: '#plotButton',
       advanceOn: 'click',
-      popover: { title: 'Run the experiment', description: 'Plot runs the true mechanism and yours side by side. The first run downloads Python, so give it a moment.', instruction: 'Press Plot.', showButtons: ['close'] }
+      popover: { title: 'Test your step', description: 'Plot fits your step to your experiment and draws its curves beside the true ones. Each new plot counts toward par.', instruction: 'Press Plot.', showButtons: ['close'] }
     },
     {
       // The banner that says whether the try solved the puzzle.

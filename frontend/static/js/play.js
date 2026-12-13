@@ -6,6 +6,7 @@ import { describeFolds } from './fold.js'
 import { DIM_HINT, lampIsLit, tooDim } from './lamp.js'
 import { readNumber } from './numbers.js'
 import { initHints, stepsOf } from './hints.js'
+import { countPlot, loadPlots, plotKey } from './plots.js'
 import { nextPuzzle, PASS_MARK, recordScore } from './progress.js'
 import { showRun, summarizeMatches, worstRun } from './results.js'
 import { chartBox, clearCharts, runPicker } from './run-picker.js'
@@ -20,7 +21,8 @@ const results = {} // jobID -> simulation result
 const pending = {} // jobID -> button to re-enable
 const benchRuns = [] // bench experiments, in the order they were run
 let runCount = 0
-const requests = {} // jobID -> the steps and mix it plotted, for the star card
+const requests = {} // jobID -> the steps and runs it plotted, and the plot count, for the star card
+let plotCount = 0 // plots counted toward par (see plots.js)
 const checks = {} // id -> resolves with the score of a quiet re-run, or null
 let hintsTaken = () => 0
 const SPINNER = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>'
@@ -41,12 +43,12 @@ const emptyElementaryReaction = $(`
 
 const onSelectChange = function () {
   checkBalance($(this).closest('tr'))
-  checkOverallBalance('#plotButton')
+  updatePlotButton()
 }
 
 const removeElementaryReaction = function () {
   $(this).closest('tr').remove()
-  checkOverallBalance('#plotButton')
+  updatePlotButton()
 }
 
 const addElementaryReaction = () => {
@@ -113,8 +115,9 @@ const finishJob = (jobID, full) => {
   // The verdict above already gives the score.
   pane.find('.match-summary').text(summarizeMatches(result) ?? '')
   $(`#${jobID}_nav`).text(`Score: ${result.score.toFixed(1)}%`)
-  pending[jobID].prop('disabled', false).text('Plot')
+  pending[jobID].text('Plot')
   delete pending[jobID]
+  updatePlotButton()
   if (currentViewType === 'info') setView('individual')
   else updateAllTabViews()
   document.getElementById('results').scrollIntoView({ behavior: 'smooth' })
@@ -138,10 +141,10 @@ const verdict = (score) => {
 }
 
 /** Score some steps against the true mechanism without showing a tab; null if they fail. */
-const scoreOf = (reactions, mix) => new Promise((resolve) => {
+const scoreOf = (reactions, runs) => new Promise((resolve) => {
   const id = `check-${crypto.randomUUID()}`
   checks[id] = resolve
-  worker.postMessage({ type: 'run', id, request: JSON.stringify({ jobID: id, reactions, ...mix }), puzzle: JSON.stringify(puzzleData) })
+  worker.postMessage({ type: 'run', id, request: plotRequest(id, reactions, runs), puzzle: JSON.stringify(puzzleData) })
 })
 
 /**
@@ -149,12 +152,12 @@ const scoreOf = (reactions, mix) => new Promise((resolve) => {
  * without that step, to see whether the curves show it.
  */
 const showStars = ($verdict, jobID, score) => {
-  const { reactions, mix } = requests[jobID]
-  const counts = { runs: runCount, par: puzzleData.par, hints: hintsTaken() }
+  const { reactions, runs, plots } = requests[jobID]
+  const counts = { plots, par: puzzleData.par, hints: hintsTaken() }
   const $body = $('<div class="card-body"><p class="text-secondary mb-0">Checking your steps for extras…</p></div>')
   $verdict.after($('<div class="card star-card mb-3"></div>').append($body))
   const extras = extraSteps(stepsOf(puzzleData), reactions.map(toStep))
-  Promise.all(extras.map((i) => scoreOf(reactions.filter((_, j) => j !== i), mix))).then((scores) => {
+  Promise.all(extras.map((i) => scoreOf(reactions.filter((_, j) => j !== i), runs))).then((scores) => {
     const card = starCard({ ...counts, clean: scores.every((without) => !showsInCurves(score, without)) })
     recordStars(window.localStorage, puzzleName, card.total)
     $body.empty().append(
@@ -169,18 +172,30 @@ const showStars = ($verdict, jobID, score) => {
   })
 }
 
-/** How many experiments so far, against the puzzle's par. */
-const showRunCount = () => {
-  $('#runCount').text(`Experiments so far: ${runCount}. Par: ${puzzleData.par}.`)
-    .toggleClass('text-danger', runCount > puzzleData.par)
+/** How many plots so far, against the puzzle's par. Experiments are free. */
+const showPlotCount = () => {
+  $('#runCount').text(`Plots so far: ${plotCount}. Par: ${puzzleData.par}.`)
+    .toggleClass('text-danger', plotCount > puzzleData.par)
+}
+
+/**
+ * Plot needs balanced steps, at least one finished run to score them against,
+ * and no plot already under way.
+ */
+const updatePlotButton = () => {
+  checkOverallBalance('#plotButton')
+  if (!scoringRuns(benchRuns).length || Object.keys(pending).length) {
+    $('#plotButton').addClass('disabled').prop('disabled', true)
+  }
 }
 
 const failJob = (jobID, message) => {
   const pane = $(`#${jobID}`)
   pane.prepend($('<div class="alert alert-danger"></div>').text(`The simulation failed: ${message}`))
   $(`#${jobID}_nav`).text('Failed')
-  pending[jobID].prop('disabled', false).text('Plot')
+  pending[jobID].text('Plot')
   delete pending[jobID]
+  updatePlotButton()
   setView('info')
 }
 
@@ -250,7 +265,6 @@ const startRun = (run) => {
  */
 const addRun = ({ number, shown, mix, result }) => {
   runCount = Math.max(runCount, number)
-  showRunCount()
   const run = {
     id: `run-${crypto.randomUUID()}`,
     number,
@@ -329,7 +343,10 @@ const drawBench = (finished) => {
   const runs = benchRuns.filter((run) => run.shown && run.result)
   $('#bench').toggleClass('d-none', benchRuns.length === 0)
   const scored = scoringRuns(benchRuns).length
-  $('#plotScope').text(scored ? `Plot will fit your steps to all ${scored} finished run${scored > 1 ? 's' : ''} and score each.` : '')
+  $('#plotScope').text(scored
+    ? `Plot will fit your steps to all ${scored} finished run${scored > 1 ? 's' : ''} and score each.`
+    : 'Run an experiment first: Plot scores your steps against your runs.')
+  updatePlotButton()
   // A run that has just finished draws itself in, unless Skip is pressed.
   const $skip = $('#skipReplay').addClass('d-none').off('click')
   const folds = drawRuns(document.getElementById('runCharts'), runs, {
@@ -345,14 +362,28 @@ const drawBench = (finished) => {
   }
 }
 
+/** A plot request: score `reactions` against the bench `runs`, which are its only mixes. */
+const plotRequest = (jobID, reactions, runs) => JSON.stringify({
+  jobID,
+  reactions,
+  temperature: runs[0].temperature,
+  conditions: runs[0].conditions,
+  lamp: runs[0].lamp,
+  runs
+})
+
 const plot = function () {
   // Only checked reactions that are balanced.
   const reactions = Array.from($('#elementaryReactionsTbody>tr.bg-success-subtle'))
     .filter((row) => $(row).find('input[type="checkbox"]').prop('checked'))
     .map((row) => Array.from($(row).find('td > select')).map((select) => select.value))
-  const mix = readMix()
-  if (!mix) return
-  const { temperature, conditions, lamp } = mix
+  const runs = scoringRuns(benchRuns)
+  if (!runs.length) return
+  // A plot that would show something new counts toward par; the same steps
+  // against the same runs again doesn't.
+  const { plots, counted } = countPlot(window.localStorage, puzzleName, plotKey(reactions, runs))
+  plotCount = plots
+  showPlotCount()
 
   // Element ids must not start with a digit.
   const jobID = `job-${crypto.randomUUID()}`
@@ -360,7 +391,8 @@ const plot = function () {
   const $btn = $(this)
   $btn.prop('disabled', true).html(`${SPINNER}Simulating…`)
   pending[jobID] = $btn
-  requests[jobID] = { reactions, mix }
+  requests[jobID] = { reactions, runs, plots }
+  if (!counted) $('#plotScope').text('Same steps and runs as an earlier plot, so this one doesn\'t count toward par.')
 
   $('#result_panels').append(`
     <div class="tab-pane" id="${jobID}" role="tabpanel">
@@ -384,8 +416,7 @@ const plot = function () {
   worker.postMessage({
     type: 'run',
     id: jobID,
-    // With runs on the bench, the plot scores against all of them instead of this mix.
-    request: JSON.stringify({ jobID, reactions, temperature, conditions, lamp, runs: scoringRuns(benchRuns) }),
+    request: plotRequest(jobID, reactions, runs),
     puzzle: JSON.stringify(puzzleData)
   })
 }
@@ -429,7 +460,7 @@ const cheat = () => {
       checkBalance(row)
     }
   }
-  checkOverallBalance('#plotButton')
+  updatePlotButton()
 }
 
 const escapeHtml = (text) => $('<div>').text(text).html()
@@ -541,5 +572,6 @@ $(async () => {
   $('#tourButton').on('click', () => startTour(tutorial))
   startTourOnFirstVisit(window.localStorage, tutorial)
   hintsTaken = initHints(puzzleData, cheat)
-  showRunCount()
+  plotCount = loadPlots(window.localStorage, puzzleName).length
+  showPlotCount()
 })

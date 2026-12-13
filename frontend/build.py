@@ -46,7 +46,7 @@ def puzzle_catalog() -> list[dict]:
             raise ValueError(f"{name}: difficulty must be one of {DIFFICULTIES}")
         par = puzzle.get("par")
         if not isinstance(par, int) or isinstance(par, bool) or par < 1:
-            raise ValueError(f"{name}: par must be a whole number of runs, 1 or more")
+            raise ValueError(f"{name}: par must be a whole number of plots, 1 or more")
         catalog.append(
             {
                 "name": name,
