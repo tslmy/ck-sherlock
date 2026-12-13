@@ -1,6 +1,7 @@
 import { reverseDict, checkBalance, checkOverallBalance } from './shared.js'
 import { drawIndividual, drawCombined } from './charts.js'
 import { readNumber } from './numbers.js'
+import { initHints } from './hints.js'
 import { nextPuzzle, PASS_MARK, recordScore } from './progress.js'
 import { summarizeMatches } from './results.js'
 import { startTour, startTourOnFirstVisit } from './tour.js'
@@ -303,4 +304,5 @@ $(async () => {
   const tutorial = puzzleData.difficulty === 'Tutorial'
   $('#tourButton').on('click', () => startTour(tutorial))
   startTourOnFirstVisit(window.localStorage, tutorial)
+  initHints(puzzleData, cheat)
 })
