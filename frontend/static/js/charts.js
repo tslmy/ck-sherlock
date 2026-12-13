@@ -1,4 +1,5 @@
 /* global uPlot */
+import { speciesByMatch } from './results.js'
 // Draws simulation results with uPlot. The true mechanism is a solid line and the
 // player's is a dashed line in the same colour.
 
@@ -35,15 +36,20 @@ function line (label, color, dashed) {
   return { label, stroke: color, width: 2, dash: dashed ? [6, 4] : undefined, value: (u, v) => fmt(v) }
 }
 
-/** One small chart per species: true (solid) against the player's (dashed). */
+/**
+ * One small chart per species: true (solid) against the player's (dashed),
+ * worst match first, with each species' match in its title.
+ */
 export function drawIndividual (container, result) {
   const grid = document.createElement('div')
   grid.className = 'chart-grid'
   container.appendChild(grid)
-  result.species.forEach((name, i) => {
+  const ordered = result.user ? speciesByMatch(result) : result.species.map((name, index) => ({ name, index, match: null }))
+  ordered.forEach(({ name, index: i, match }) => {
     const cell = document.createElement('div')
     grid.appendChild(cell)
-    const options = baseOptions(name, cell.clientWidth, HEIGHT, result.time_unit)
+    const title = match === null ? name : `${name}: ${Math.round(match)}% match`
+    const options = baseOptions(title, cell.clientWidth, HEIGHT, result.time_unit)
     options.series = [{ label: 'time', value: (u, v) => fmt(v) }, line('true', TRUE_COLOR, false)]
     const data = [result.time, result.true[i]]
     if (result.user) {

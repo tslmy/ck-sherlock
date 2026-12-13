@@ -1,12 +1,14 @@
 import { reverseDict, checkBalance, checkOverallBalance } from './shared.js'
 import { drawIndividual, drawCombined } from './charts.js'
 import { readNumber } from './numbers.js'
+import { summarizeMatches } from './results.js'
 /* global $, Sortable, cheet, Worker */
 
 let puzzleData = null
 let currentViewType = 'individual'
 const results = {} // jobID -> simulation result
 const pending = {} // jobID -> button to re-enable
+const SPINNER = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>'
 
 const emptyElementaryReaction = $(`
   <tr class="elementaryReaction">
@@ -50,7 +52,9 @@ const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'modu
 worker.onmessage = (event) => {
   const { type, id, text, result, message } = event.data
   if (type === 'status') {
-    $('#engineStatus').text(text)
+    // A spinner while Python loads, so the first slow start doesn't look stuck.
+    const loading = text.startsWith('Loading')
+    $('#engineStatus').text(text).prepend(loading ? SPINNER : '')
   } else if (type === 'log') {
     const panel = $(`#${id} .view_info`)
     panel.text(panel.text() + text)
@@ -69,11 +73,14 @@ const finishJob = (jobID, result) => {
   if (!result.user) {
     pane.prepend('<div class="alert alert-warning">Your mechanism could not be simulated. Only the true curves are shown; see Messages for details.</div>')
   }
+  const summary = summarizeMatches(result)
+  if (summary) pane.find('.match-summary').text(`Score ${result.score.toFixed(1)}%. ${summary}`)
   $(`#${jobID}_nav`).text(`Score: ${result.score.toFixed(1)}%`)
   pending[jobID].prop('disabled', false).text('Plot')
   delete pending[jobID]
   if (currentViewType === 'info') setView('individual')
   else updateAllTabViews()
+  document.getElementById('results').scrollIntoView({ behavior: 'smooth' })
 }
 
 const failJob = (jobID, message) => {
@@ -117,11 +124,12 @@ const plot = function () {
   const jobID = `job-${crypto.randomUUID()}`
 
   const $btn = $(this)
-  $btn.prop('disabled', true).text('Simulating…')
+  $btn.prop('disabled', true).html(`${SPINNER}Simulating…`)
   pending[jobID] = $btn
 
   $('#result_panels').append(`
     <div class="tab-pane" id="${jobID}" role="tabpanel">
+      <p class="match-summary view_individual view_combined"></p>
       <p class="chart-key view_individual view_combined"><span class="swatch"></span>true mechanism <span class="swatch dashed ms-3"></span>yours</p>
       <div class="view_individual"></div>
       <div class="view_combined"></div>
