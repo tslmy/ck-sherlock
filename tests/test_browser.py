@@ -40,3 +40,24 @@ def test_run_logs_the_traceback_and_raises():
     with pytest.raises(KeyError):
         run(json.dumps(request), json.dumps(puzzle), lines.append)
     assert "Traceback" in lines[-1]
+
+
+@pytest.mark.parametrize("field", ["amount", "temperature"])
+@pytest.mark.parametrize("bad", [None, "1e", "", -1.0])
+def test_run_refuses_an_unreadable_reagent_number(field, bad):
+    # The page sent null for "1e" typed on an iPad, which used to fail in odeint
+    # with "Cannot cast array data from dtype('O') to dtype('float64')".
+    puzzle_json = Path("puzzles/Bromine.json").read_text()
+    request = make_request(json.loads(puzzle_json), "test-browser-bad-number")
+    request["conditions"][0][field] = bad
+    name = request["conditions"][0]["name"]
+    with pytest.raises(ValueError, match=f"of {name} must be a number"):
+        run(json.dumps(request), puzzle_json, lambda _: None)
+
+
+def test_run_refuses_an_unreadable_reaction_temperature():
+    puzzle_json = Path("puzzles/Bromine.json").read_text()
+    request = make_request(json.loads(puzzle_json), "test-browser-bad-temperature")
+    request["temperature"] = None
+    with pytest.raises(ValueError, match="reaction temperature must be a number"):
+        run(json.dumps(request), puzzle_json, lambda _: None)
