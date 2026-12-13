@@ -1,6 +1,0 @@
-[submodule "puzzles"]
-	path = puzzles
-	url = https://github.com/ckwatson/puzzles
-[submodule "kernel"]
-	path = kernel
-	url = https://github.com/ckwatson/kernel
