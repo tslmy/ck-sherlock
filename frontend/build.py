@@ -25,6 +25,7 @@ VERSIONS = {
     "sortablejs": "1.15.7",
     "cheet": "0.3.3",
     "uplot": "1.6.32",
+    "driverjs": "1.14.0",
 }
 
 
@@ -32,7 +33,7 @@ def puzzle_names() -> list[str]:
     return sorted(p.stem for p in (ROOT / "puzzles").glob("*.json"))
 
 
-DIFFICULTIES = ("Starter", "Medium", "Hard")
+DIFFICULTIES = ("Tutorial", "Starter", "Medium", "Hard")
 
 
 def puzzle_catalog() -> list[dict]:

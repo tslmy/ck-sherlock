@@ -4,6 +4,7 @@ import { readNumber } from './numbers.js'
 import { initHints } from './hints.js'
 import { nextPuzzle, PASS_MARK, recordScore } from './progress.js'
 import { summarizeMatches } from './results.js'
+import { startTour, startTourOnFirstVisit } from './tour.js'
 /* global $, Sortable, cheet, Worker */
 
 let puzzleData = null
@@ -300,5 +301,8 @@ $(async () => {
   Sortable.create(document.getElementById('conditionTbody'), sortableParams)
   Sortable.create(document.getElementById('result_nav'), sortableParams)
   cheet('c h e a t', cheat)
+  const tutorial = puzzleData.difficulty === 'Tutorial'
+  $('#tourButton').on('click', () => startTour(tutorial))
+  startTourOnFirstVisit(window.localStorage, tutorial)
   initHints(puzzleData, cheat)
 })

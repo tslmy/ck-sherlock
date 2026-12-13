@@ -1,0 +1,26 @@
+{
+    "difficulty": "Tutorial",
+    "overall": "2 NO2 → N2O4",
+    "coefficient_dict": {
+        "NO2": 0,
+        "N2O4": 1
+    },
+    "reagents": [
+        "NO2"
+    ],
+    "coefficient_array": [
+        [
+            -2.0,
+            1.0
+        ]
+    ],
+    "reagentPERs": {
+        "NO2": [
+            false
+        ]
+    },
+    "energy_dict": {
+        "NO2": 51258.0,
+        "N2O4": 97787.0
+    }
+}
