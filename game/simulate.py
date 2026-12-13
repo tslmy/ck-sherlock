@@ -15,23 +15,34 @@ from kernel.engine import align
 from kernel.engine.driver import run_proposed_experiment, run_true_experiment
 
 
-def score_user_answer(true_data: np.ndarray, user_data: np.ndarray) -> float:
+def species_match(true_data: np.ndarray, user_data: np.ndarray) -> list[float | None]:
     """
-    Compare user_data to true_data and return a score as a percentage (100 = perfect match).
+    Return how closely the player's curve follows the true one, per species, in percent.
 
     For each species the error is sum(abs(true-user)) / sum(abs(true)), capped at
-    1; the score is 100 * (1 - the mean error). Every species counts the same, so a
-    radical at a millionth of the reagents' concentration counts as much as they do.
+    1, and the match is 100 * (1 - error). A species whose true curve is zero
+    throughout has no match (None).
     """
     true_aligned, user_aligned = align.align_for_scoring(true_data, user_data)
     # Only compare concentrations, not time (assume first row is time)
     diff = np.abs(true_aligned[1:] - user_aligned[1:]).sum(axis=1)
     totals = np.abs(true_aligned[1:]).sum(axis=1)
-    present = totals > 0
-    if not present.any():
-        return 0.0
-    errors = np.minimum(diff[present] / totals[present], 1.0)
-    return float(1.0 - errors.mean()) * 100
+    return [
+        float(1.0 - min(d / t, 1.0)) * 100 if t > 0 else None
+        for d, t in zip(diff, totals, strict=True)
+    ]
+
+
+def score_user_answer(true_data: np.ndarray, user_data: np.ndarray) -> float:
+    """
+    Compare user_data to true_data and return a score as a percentage (100 = perfect match).
+
+    The score is the mean of species_match over the species that are present.
+    Every species counts the same, so a radical at a millionth of the reagents'
+    concentration counts as much as they do.
+    """
+    matches = [m for m in species_match(true_data, user_data) if m is not None]
+    return float(np.mean(matches)) if matches else 0.0
 
 
 def read_number(value: object, what: str) -> float:
@@ -229,14 +240,15 @@ def simulate(
     `data` is the request the play page builds (jobID, reactions, temperature,
     conditions). The result holds the species names in index order, one shared time
     axis (in seconds when `time_unit` is "s"), the true and the player's
-    concentrations per species (the player's are None if their model failed) and
-    the score in percent.
+    concentrations per species (the player's are None if their model failed), the
+    score in percent and each species' match in percent.
     """
     report: dict = {}
     true_data, user_data, score = run_experiments(
         data, puzzle_definition, data["temperature"], report=report
     )
     seconds_per_time_unit = report.get("seconds_per_time_unit")
+    matches = species_match(true_data, user_data) if user_data is not None else None
     if user_data is not None:
         # Put both runs on the player's time axis, as the plots always did.
         true_data = align.make_same_length(data["jobID"], true_data, user_data)
@@ -254,6 +266,8 @@ def simulate(
         "true": true_sampled[1:].tolist(),
         "user": user_data[:, ::stride][1:].tolist() if user_data is not None else None,
         "score": float(score),
+        # Per species, in the order of "species"; None where the true curve is zero.
+        "species_scores": matches,
     }
 
 
