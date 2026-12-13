@@ -8,6 +8,7 @@ let puzzleData = null
 let currentViewType = 'individual'
 const results = {} // jobID -> simulation result
 const pending = {} // jobID -> button to re-enable
+const SPINNER = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>'
 
 const emptyElementaryReaction = $(`
   <tr class="elementaryReaction">
@@ -51,7 +52,9 @@ const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'modu
 worker.onmessage = (event) => {
   const { type, id, text, result, message } = event.data
   if (type === 'status') {
-    $('#engineStatus').text(text)
+    // A spinner while Python loads, so the first slow start doesn't look stuck.
+    const loading = text.startsWith('Loading')
+    $('#engineStatus').text(text).prepend(loading ? SPINNER : '')
   } else if (type === 'log') {
     const panel = $(`#${id} .view_info`)
     panel.text(panel.text() + text)
@@ -77,6 +80,7 @@ const finishJob = (jobID, result) => {
   delete pending[jobID]
   if (currentViewType === 'info') setView('individual')
   else updateAllTabViews()
+  document.getElementById('results').scrollIntoView({ behavior: 'smooth' })
 }
 
 const failJob = (jobID, message) => {
@@ -120,7 +124,7 @@ const plot = function () {
   const jobID = `job-${crypto.randomUUID()}`
 
   const $btn = $(this)
-  $btn.prop('disabled', true).text('Simulating…')
+  $btn.prop('disabled', true).html(`${SPINNER}Simulating…`)
   pending[jobID] = $btn
 
   $('#result_panels').append(`
