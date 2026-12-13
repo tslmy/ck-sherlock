@@ -29,7 +29,7 @@ brew install just uv redis
 To clone the repository and initialize the virtual environment, run these commands:
 
 ```shell
-git clone --recurse-submodules https://github.com/ckwatson/ckwatson.git
+git clone https://github.com/ckwatson/ckwatson.git
 cd ckwatson
 uv sync
 ```

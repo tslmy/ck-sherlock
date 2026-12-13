@@ -24,7 +24,8 @@ dependencies = [
 
 [tool.ruff]
 target-version = "py313"
-extend-exclude = ["kernel", "puzzles"]
+# The kernel predates the linter setup; lint it in its own change.
+extend-exclude = ["kernel"]
 
 [tool.ruff.lint]
 # Ruff defaults, plus import sorting (was isort) and syntax upgrades (was pyupgrade).
@@ -34,8 +35,6 @@ extend-select = ["I", "UP"]
 extend-ignore = ["BLE001", "S110"]
 
 [tool.ruff.lint.isort]
-# Name these explicitly: CI's lint job does not check out the kernel submodule, and
-# without the folder Ruff would sort `kernel` imports as third-party.
 known-first-party = ["game", "kernel", "web"]
 
 [dependency-groups]
