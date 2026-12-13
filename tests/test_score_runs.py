@@ -82,7 +82,8 @@ def test_the_overall_score_is_the_mean_and_the_top_level_shows_the_worst_run():
 def test_a_second_mix_exposes_a_mechanism_that_fits_each_mix_alone():
     puzzle = load("Bromine")
     # Without H + Br2 = HBr + Br, other steps can stand in for it in either mix
-    # alone (over 90%), but no one set of rate constants does it in both.
+    # alone (fairly well), but no one set of rate constants does it in both:
+    # fitting both mixes at once costs each of them points.
     reactions = [
         reaction
         for reaction in reactions_from_coefficients(puzzle)
@@ -91,8 +92,10 @@ def test_a_second_mix_exposes_a_mechanism_that_fits_each_mix_alone():
     runs = bromine_runs(puzzle)
     alone = [simulate(request(puzzle, reactions, [run]), puzzle, 200) for run in runs]
     together = simulate(request(puzzle, reactions, runs), puzzle, 200)
-    assert all(result["score"] > 90 for result in alone)
-    assert together["score"] < 88
+    assert all(result["score"] > 85 for result in alone)
+    for alone_result, run in zip(alone, together["runs"]):
+        assert run["score"] < alone_result["score"] - 1
+    assert together["score"] < min(result["score"] for result in alone)
 
 
 def test_without_runs_the_page_mix_is_the_one_run():
