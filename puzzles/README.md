@@ -21,10 +21,15 @@ constants instead of the rescaled energies below. The format, with Cantera's
 field names, is documented in `kernel/data/kinetics.py`; `Bromine.json` is the
 example. In short:
 
-- `thermo`: each species' `h0` (ΔfH°, J/mol) and `s0` (S°, J/(mol·K)) at 298.15 K.
+- `thermo`: each species' `h0` (ΔfH°, J/mol) and `s0` (S°, J/(mol·K)) at 298.15 K,
+  or a Cantera `NASA7` entry copied from the mechanism's own thermo data. Prefer
+  NASA7 above about 500 K: constant ΔH° and ΔS° can put an equilibrium constant
+  off by a factor of 2 at 900 K.
 - `reactions`: for each row of `coefficient_array`, in the row's direction, a list
   of Cantera-style reactions (`rate-constant` with `A` in cm, mol, s, `b`, and `Ea`
-  in J/mol; `type: three-body` with `efficiencies` where the source has them).
+  in J/mol; `type: three-body` with `efficiencies` where the source has them;
+  `type: falloff` with `low-P-rate-constant`, `high-P-rate-constant` and `Troe`).
+  List only efficiencies of the puzzle's own species.
 
 An amount of 1 is a partial pressure of 1 bar. Time is rescaled per experiment so
 that half of the reaction is over at 10 time units; the charts show seconds. The
