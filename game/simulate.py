@@ -91,7 +91,11 @@ def prepare_experiment(
     )
     # Published rate parameters, if the puzzle has them.
     puzzle_kinetics = (
-        kinetics.Kinetics.from_dict(puzzle_definition["kinetics"], species_list)
+        kinetics.Kinetics.from_dict(
+            puzzle_definition["kinetics"],
+            species_list,
+            lamp_lit=bool(data.get("lamp", False)),
+        )
         if "kinetics" in puzzle_definition
         else None
     )
@@ -192,6 +196,7 @@ def run_experiments(
     puzzle has published kinetics).
     """
     logger = logging.getLogger(data["jobID"]).getChild("run_experiments")
+    report = {} if report is None else report
     this_puzzle, this_condition, puzzle_kinetics = prepare_experiment(
         data, puzzle_definition, temperature
     )
@@ -267,6 +272,7 @@ def run_experiments(
         true_data,
         diag=diag,
         kinetics=puzzle_kinetics,
+        seconds_per_time_unit=report.get("seconds_per_time_unit"),
         puzzle_coefficient_array=np.array(
             puzzle_definition["coefficient_array"], dtype=float
         ),

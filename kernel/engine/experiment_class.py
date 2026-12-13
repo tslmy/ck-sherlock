@@ -119,6 +119,11 @@ class Experiment:
         )
         # Seconds per time unit; set when the published kinetics are used.
         self.time_unit: Optional[float] = None
+        # Steps the lit gas lamp drives. The player's model gets these from the
+        # driver, for the light-driven steps the player named.
+        self.light: Optional[KINETICS.Light] = (
+            self.kinetics.light if self.kinetics is not None else None
+        )
         # For the player's model of a puzzle with published kinetics: how [M]
         # scales each step's rate (see KINETICS.third_body_factors), or None.
         self.rate_factors = None
@@ -252,6 +257,12 @@ class Experiment:
             Ea_scaling_factor,
         )
 
+    def light_change(self, conc: np.ndarray):
+        """d[species]/dt from the lit lamp alone, in this experiment's time units."""
+        if self.light is None:
+            return 0.0
+        return self.light.rate_of_change(conc, self.time_unit or 1.0)
+
     def find_rate_constant(self):
         """
         Calculates the rate constants for each reaction; using the species energy, the activated energy.
@@ -302,7 +313,10 @@ class Experiment:
                 equilibrium_constants,
             )
             half_time = KINETICS.half_reaction_time(
-                per_second, self.coefficient_array, self.reaction_profile[0]
+                per_second,
+                self.coefficient_array,
+                self.reaction_profile[0],
+                light=self.light,
             )
             self.time_unit = half_time / Experiment.KINETICS_HALF_TIME
         self.rate_channels = self.kinetics.channels(
@@ -399,7 +413,9 @@ class Experiment:
             # multiply across and sum downwards
             reaction_array = self.reaction_rate_function(conc)
             # This is the dY/dt, the change in concentration over time.
-            return np.dot(reaction_array, self.coefficient_array)
+            return np.dot(reaction_array, self.coefficient_array) + self.light_change(
+                conc
+            )
 
         self.slice_counter = 0
         self.time_slicee = None
@@ -829,7 +845,21 @@ class Experiment:
         if self.rate_factors is not None:
             imbalance = imbalance * self.rate_factors(concentrations)
         driving_force = cumulative_trapezoid(imbalance, times, axis=0, initial=0)
+        # The lamp's steps run at a known rate, so only the rest needs fitting.
         change = concentrations - concentrations[0]
+        # How much has flowed through each species by each time from the lamp,
+        # for the weights.
+        light_flow = 0.0
+        if self.light is not None:
+            change = change - cumulative_trapezoid(
+                self.light_change(concentrations), times, axis=0, initial=0
+            )
+            light_flow = cumulative_trapezoid(
+                self.light.flow(concentrations, self.time_unit or 1.0),
+                times,
+                axis=0,
+                initial=0,
+            )
 
         rate_constants = None
         for _ in range(Experiment.KNOWN_KEQ_FIT_PASSES):
@@ -839,7 +869,7 @@ class Experiment:
                 flow = np.abs(rate_constants * driving_force)[:, :, None] * np.abs(
                     self.coefficient_array
                 )[None]
-                scale = flow.sum(axis=1).max(axis=0)
+                scale = (flow.sum(axis=1) + light_flow).max(axis=0)
             # A species that neither changes nor carries flow tells nothing;
             # give it the largest scale so it cannot dominate.
             scale = np.where(scale > 0, scale, scale.max() if scale.max() > 0 else 1.0)

@@ -243,6 +243,7 @@ def run_proposed_experiment(
     data: np.ndarray,
     diag=False,
     kinetics: Optional[kinetics_module.Kinetics] = None,
+    seconds_per_time_unit: Optional[float] = None,
     puzzle_coefficient_array: Optional[np.ndarray] = None,
 ) -> Optional[np.ndarray]:
     """
@@ -250,7 +251,9 @@ def run_proposed_experiment(
 
     With `kinetics` (the puzzle's published kinetics), each proposed reaction's
     Keq comes from real thermochemistry and only the forward rates are fitted.
-    A step that is a true step takes on its published third bodies, from
+    If the lamp is lit, a light-driven step the player named runs at the lamp's
+    known rate; `seconds_per_time_unit` is the true run's time unit. A step that
+    is a true step takes on its published third bodies, from
     `puzzle_coefficient_array`.
     """
     logger = logging.getLogger(job_id).getChild("run_proposed_experiment")
@@ -269,6 +272,9 @@ def run_proposed_experiment(
             proposed_model.coefficient_array,
             proposed_model.temp,
         )
+    if kinetics is not None and kinetics.light is not None:
+        proposed_model.light = kinetics.light.matching(proposed_model.coefficient_array)
+        proposed_model.time_unit = seconds_per_time_unit
     if kinetics is not None:
         proposed_model.fit_rate_constants_with_known_Keq(
             kinetics.equilibrium_constants(
