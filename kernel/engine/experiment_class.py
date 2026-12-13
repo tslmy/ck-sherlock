@@ -305,10 +305,11 @@ class Experiment:
         self.rate_channels = self.kinetics.channels(
             self.reactant_coefficient_array, self.temp, self.time_unit
         )
-        owners, constants, needs_m, efficiencies = self.rate_channels
-        # For the log: [M] counts as 1 here.
+        # For the log: [M] counts as 1 here, and a falloff channel shows k∞.
         self.reactant_rate_constants = np.bincount(
-            owners, weights=constants, minlength=self.number_of_reactions
+            self.rate_channels.owners,
+            weights=self.rate_channels.constants,
+            minlength=self.number_of_reactions,
         )
         self.product_rate_constants = (
             self.reactant_rate_constants / equilibrium_constants
