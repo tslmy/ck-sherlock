@@ -15,15 +15,29 @@ from kernel.engine import align
 from kernel.engine.driver import run_proposed_experiment, run_true_experiment
 
 
-def score_user_answer(true_data: np.ndarray, user_data: np.ndarray) -> float:
+def score_user_answer(
+    true_data: np.ndarray, user_data: np.ndarray, per_species: bool = False
+) -> float:
     """
     Compare user_data to true_data and return a score as a percentage (100 = perfect match).
-    The score is 100 * (1 - (sum(abs(true-user)) / sum(abs(true))))
+
+    The score is 100 * (1 - (sum(abs(true-user)) / sum(abs(true)))), over all
+    species together. With `per_species`, that ratio is taken for each species
+    and averaged, so a radical at a millionth of the reagents' concentration
+    counts as much as they do.
     """
     true_aligned, user_aligned = align.align_for_scoring(true_data, user_data)
     # Only compare concentrations, not time (assume first row is time)
     diff = np.abs(true_aligned[1:] - user_aligned[1:])
-    denom = np.abs(true_aligned[1:]).sum()
+    size = np.abs(true_aligned[1:])
+    if per_species:
+        totals = size.sum(axis=1)
+        present = totals > 0
+        if not present.any():
+            return 0.0
+        errors = np.minimum(diff.sum(axis=1)[present] / totals[present], 1.0)
+        return float(1.0 - errors.mean()) * 100
+    denom = size.sum()
     if denom == 0:
         return 0.0
     score = 1.0 - (diff.sum() / denom)
@@ -207,7 +221,13 @@ def run_experiments(
     if user_data is None:
         logger.error("             The model you proposed failed.")
 
-    score = score_user_answer(true_data, user_data) if user_data is not None else 0.0
+    # With published kinetics, radicals are many orders of magnitude below the
+    # reagents, so the whole-mixture score would ignore them.
+    score = (
+        score_user_answer(true_data, user_data, per_species=puzzle_kinetics is not None)
+        if user_data is not None
+        else 0.0
+    )
     return true_data, user_data, score
 
 
