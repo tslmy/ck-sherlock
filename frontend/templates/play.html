@@ -25,10 +25,10 @@
           <div class="accordion-body">
             <ol class="mb-2">
               <li>Each row is one elementary step: up to two species react to give up to two species. Pick them from the lists, or drag a species name onto a list.</li>
-              <li>A row turns green when it is balanced and red when it is not. <b>Plot</b> needs at least one green row and no red ones. Untick <b>Use</b> to leave a row out of a run.</li>
+              <li>A row turns green when it is balanced and red when it is not. <b>Plot</b> needs at least one green row, no red ones, and an experiment to score them against. Untick <b>Use</b> to leave a row out of a plot.</li>
               <li>After <b>Plot</b>, solid curves are the true mechanism and dashed curves are yours. Each try gets its own tab, so you can compare.</li>
-              <li>You can change how much of each species goes in, how hot each starting species was, and the temperature of the mix. <b>Run experiment</b> runs only the true mechanism, so you can try several mixes and compare them on one time axis before you plot your steps.</li>
-              <li>Solving earns up to three stars: one for solving, one for running no more experiments than the puzzle's <b>par</b>, and one for leaving out steps your curves don't need. Plotting is free. Each hint costs a star.</li>
+              <li>Experiment first. You can change how much of each species goes in, how hot each starting species was, and the temperature of the mix. <b>Run experiment</b> runs only the true mechanism, so you can try several mixes and compare them on one time axis. It is the only way to see the true curves, and it is free.</li>
+              <li>Solving earns up to three stars: one for solving, one for plotting no more times than the puzzle's <b>par</b>, and one for leaving out steps your curves don't need. Experiments are free, and plotting the same steps against the same runs again doesn't count. Each hint costs a star.</li>
             </ol>
             <p class="mb-2">Each starting species sits in its own container first, where it may partly react with itself, and only then is everything mixed. So a curve may not start exactly at the amount you typed.</p>
             <p class="text-secondary mb-0">The simulation runs in your browser. The first plot takes a while, because your browser downloads Python, NumPy and SciPy first.</p>
@@ -70,7 +70,7 @@
         <button class="btn btn-primary flex-fill" disabled id="plotButton" type="button">Plot</button>
       </div>
       <p class="small mt-2 mb-0" id="runCount"></p>
-      <p class="small text-secondary mt-1 mb-0">Run experiment shows how the true mechanism behaves with this mix. Plot fits your steps to all your runs (or to this mix, before any) and scores them. Your steps don't change a run's curves, so a mix that is already on the bench can't be run again.</p>
+      <p class="small text-secondary mt-1 mb-0">Run experiment shows how the true mechanism behaves with this mix, and is free. Plot fits your steps to all your runs and scores them; each new plot counts toward par. Your steps don't change a run's curves, so a mix that is already on the bench can't be run again.</p>
       <p class="small fw-semibold mt-1 mb-0" id="plotScope" aria-live="polite"></p>
       <div class="alert alert-danger small py-2 mt-2 d-none" id="inputErrors" role="alert"></div>
       <p class="small text-secondary pt-2" id="engineStatus" aria-live="polite"></p>

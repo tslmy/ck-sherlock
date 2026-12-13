@@ -34,22 +34,22 @@ test('an extra step counts only when taking it out moves the score', () => {
 })
 
 test('three stars within par, clean and without hints', () => {
-  const { stars, total } = starCard({ runs: 4, par: 5, hints: 0, clean: true })
+  const { stars, total } = starCard({ plots: 4, par: 5, hints: 0, clean: true })
   assert.deepEqual(stars.map((s) => s.earned), [true, true, true])
   assert.equal(total, 3)
-  assert.equal(stars[1].text, '4 runs, par 5.')
+  assert.equal(stars[1].text, '4 plots, par 5.')
 })
 
 test('going over par loses only that star', () => {
-  const { stars, total } = starCard({ runs: 6, par: 5, hints: 0, clean: true })
+  const { stars, total } = starCard({ plots: 6, par: 5, hints: 0, clean: true })
   assert.equal(stars[1].earned, false)
-  assert.equal(stars[1].text, '1 run over par this time.')
+  assert.equal(stars[1].text, '1 plot over par this time.')
   assert.equal(total, 2)
 })
 
 test('each hint costs a star, down to none', () => {
-  assert.equal(starCard({ runs: 1, par: 5, hints: 1, clean: true }).total, 2)
-  assert.equal(starCard({ runs: 9, par: 5, hints: 3, clean: false }).total, 0)
+  assert.equal(starCard({ plots: 1, par: 5, hints: 1, clean: true }).total, 2)
+  assert.equal(starCard({ plots: 9, par: 5, hints: 3, clean: false }).total, 0)
 })
 
 test('the most stars are kept, and storage trouble does not break the game', () => {

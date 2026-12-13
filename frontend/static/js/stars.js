@@ -2,7 +2,7 @@
 //
 // A solved puzzle earns up to three stars:
 //   Solved      the score reached the pass mark;
-//   Within par  the player ran no more experiments than the puzzle's par;
+//   Within par  the player plotted no more times than the puzzle's par;
 //   Clean       no extra step that the curves can show.
 // Each hint then takes one star away; showing the answer takes them all.
 
@@ -44,22 +44,22 @@ export const showsInCurves = (score, without) => without === null || Math.abs(sc
 /**
  * The star card for a solved puzzle.
  * @param {Object} p
- * @param {number} p.runs experiments run so far
- * @param {number} p.par the puzzle's par
+ * @param {number} p.plots plots counted so far (see plots.js)
+ * @param {number} p.par the puzzle's par, in plots
  * @param {number} p.hints hints taken (3 once the answer was shown)
  * @param {boolean} p.clean no visible extra steps
  * @returns {{stars: {name: string, earned: boolean, text: string}[], total: number}}
  */
-export function starCard ({ runs, par, hints, clean }) {
-  const over = runs - par
+export function starCard ({ plots, par, hints, clean }) {
+  const over = plots - par
   const stars = [
     { name: 'Solved', earned: true, text: 'your curves follow the true ones.' },
     {
       name: 'Within par',
       earned: over <= 0,
       text: over <= 0
-        ? `${runs} ${runs === 1 ? 'run' : 'runs'}, par ${par}.`
-        : `${over} ${over === 1 ? 'run' : 'runs'} over par this time.`
+        ? `${plots} ${plots === 1 ? 'plot' : 'plots'}, par ${par}.`
+        : `${over} ${over === 1 ? 'plot' : 'plots'} over par this time.`
     },
     {
       name: 'Clean',

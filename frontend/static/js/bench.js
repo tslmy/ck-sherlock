@@ -50,7 +50,7 @@ export function scoringRuns (runs) {
  * the lamp if the mix says, and each species put in with its amount and the
  * temperature it starts at. A species at 0 is the same as one left out.
  */
-const mixKey = ({ temperature, conditions, lamp }) => JSON.stringify([
+export const mixKey = ({ temperature, conditions, lamp }) => JSON.stringify([
   temperature,
   lamp ?? null,
   conditions.filter(({ amount }) => amount > 0)
