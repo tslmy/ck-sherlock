@@ -18,6 +18,11 @@
     <div class="col-lg-8">
       <h3>Elementary Reactions</h3>
       {% include "_elementary_reactions_table.html" %}
+      <div class="mt-4" id="hints">
+        <ul class="list-group mb-2" id="hintList" aria-live="polite"></ul>
+        <button class="btn btn-outline-secondary" id="hintButton" type="button">Hint 1</button>
+        <button class="btn btn-outline-danger" id="showAnswerButton" type="button">Show answer</button>
+      </div>
     </div>
     <div class="col-lg-4">
       <div class="table-responsive">
@@ -56,6 +61,21 @@
     </h3>
     <ul id="result_nav" class="nav nav-tabs" role="tablist"></ul>
     <div id="result_panels" class="tab-content pt-3"></div>
+  </div>
+</div>
+<div class="modal fade" id="answerModal" tabindex="-1" aria-labelledby="answerModalTitle" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title fs-5" id="answerModalTitle">Show the answer?</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">This adds every true step to your table. You may want to try a hint first.</div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Keep trying</button>
+        <button type="button" class="btn btn-danger" id="confirmAnswerButton">Show answer</button>
+      </div>
+    </div>
   </div>
 </div>
 {% endblock %}

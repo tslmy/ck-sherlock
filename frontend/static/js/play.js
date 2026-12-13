@@ -1,6 +1,7 @@
 import { reverseDict, checkBalance, checkOverallBalance } from './shared.js'
 import { drawIndividual, drawCombined } from './charts.js'
 import { readNumber } from './numbers.js'
+import { initHints } from './hints.js'
 /* global $, Sortable, cheet, Worker */
 
 let puzzleData = null
@@ -262,4 +263,5 @@ $(async () => {
   Sortable.create(document.getElementById('conditionTbody'), sortableParams)
   Sortable.create(document.getElementById('result_nav'), sortableParams)
   cheet('c h e a t', cheat)
+  initHints(puzzleData, cheat)
 })
