@@ -9,7 +9,8 @@ import { mixKey } from './bench.js'
 import { stepKey } from './hints.js'
 import { toStep } from './stars.js'
 
-const KEY_PREFIX = 'ck-sherlock-plots:'
+/** Where a puzzle's counted plots are kept. */
+export const plotsKey = (puzzle) => `ck-sherlock-plots:${puzzle}`
 
 /**
  * One string per plot that would show something new: the player's steps (in any
@@ -25,7 +26,7 @@ export function plotKey (reactions, runs) {
 /** The plots counted so far for `puzzle`, as plot keys. Anything unreadable counts as none. */
 export function loadPlots (storage, puzzle) {
   try {
-    const keys = JSON.parse(storage.getItem(KEY_PREFIX + puzzle) ?? '[]')
+    const keys = JSON.parse(storage.getItem(plotsKey(puzzle)) ?? '[]')
     return Array.isArray(keys) ? keys.filter((key) => typeof key === 'string') : []
   } catch {
     return []
@@ -42,7 +43,7 @@ export function countPlot (storage, puzzle, key) {
   if (counted) {
     keys.push(key)
     try {
-      storage.setItem(KEY_PREFIX + puzzle, JSON.stringify(keys))
+      storage.setItem(plotsKey(puzzle), JSON.stringify(keys))
     } catch {
       // Private browsing or a full storage: the count lasts until a reload.
     }

@@ -1,4 +1,6 @@
+/* global bootstrap */
 import { loadProgress, PASS_MARK } from './progress.js'
+import { forgetEverything } from './saved-data.js'
 import { loadStars, starText } from './stars.js'
 
 // Mark each puzzle card with the best score and stars kept in this browser.
@@ -14,3 +16,11 @@ for (const card of document.querySelectorAll('.puzzle-card')) {
   if (earned !== undefined) badge.setAttribute('aria-label', `${text}, ${earned} of 3 stars`)
   badge.classList.remove('d-none')
 }
+
+// Start over: forget everything, after the player confirms, and show the list afresh.
+const modal = new bootstrap.Modal('#startOverModal')
+document.getElementById('startOverButton').addEventListener('click', () => modal.show())
+document.getElementById('confirmStartOverButton').addEventListener('click', () => {
+  forgetEverything(window.localStorage)
+  window.location.reload()
+})

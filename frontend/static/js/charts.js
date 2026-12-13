@@ -2,6 +2,7 @@
 import { speciesByMatch } from './results.js'
 import { runTables } from './bench.js'
 import { foldAxis, foldedTicks, quietStretches } from './fold.js'
+import { resultCurves } from './chart-view.js'
 // Draws simulation results with uPlot. The true mechanism is a solid line and the
 // player's is a dashed line in the same colour.
 
@@ -55,13 +56,35 @@ function line (label, color, dashed) {
 }
 
 /**
- * One small chart per species: true (solid) against the player's (dashed),
- * worst match first, with each species' match in its title.
+ * A result's curves ready to draw with `logTime` or `fold`: the curves, the time
+ * axis values to plot, the folded axis (or null) and the folded stretches. One
+ * fold for all species of the result, so its charts line up.
  */
-export function drawIndividual (container, result) {
+function curvesToDraw (result, { logTime, fold }) {
+  const curves = resultCurves(result, { logTime })
+  const { time } = curves
+  const stretches = fold && !logTime ? quietStretches([time, ...curves.true, ...(curves.user ?? [])]) : []
+  const axis = stretches.length ? foldAxis(stretches, time[time.length - 1] - time[0]) : null
+  return { curves, shownTime: axis ? time.map(axis.toFolded) : time, axis, stretches }
+}
+
+/** Set up a chart's time axis for a log scale or a folded axis. */
+function timeAxis (options, { logTime, axis }) {
+  if (logTime) options.scales.x.distr = 3
+  if (axis) foldedAxisOptions(options, axis)
+}
+
+/**
+ * One small chart per species: true (solid) against the player's (dashed),
+ * worst match first, with each species' match in its title. With `logTime`
+ * the time axis is logarithmic; with `fold`, quiet stretches are folded away.
+ * Returns the folded stretches, as drawRuns does.
+ */
+export function drawIndividual (container, result, { logTime = false, fold = false } = {}) {
   const grid = document.createElement('div')
   grid.className = 'chart-grid'
   container.appendChild(grid)
+  const { curves, shownTime, axis, stretches } = curvesToDraw(result, { logTime, fold })
   const ordered = result.user ? speciesByMatch(result) : result.species.map((name, index) => ({ name, index, match: null }))
   ordered.forEach(({ name, index: i, match }) => {
     const cell = document.createElement('div')
@@ -69,32 +92,37 @@ export function drawIndividual (container, result) {
     const title = match === null ? name : `${name}: ${Math.round(match)}% match`
     const options = baseOptions(title, cell.clientWidth, HEIGHT, result.time_unit)
     options.series = [{ label: 'time', value: (u, v) => fmt(v) }, line('true', TRUE_COLOR, false)]
-    const data = [result.time, result.true[i]]
-    if (result.user) {
+    const data = [shownTime, curves.true[i]]
+    if (curves.user) {
       options.series.push(line('yours', USER_COLOR, true))
-      data.push(result.user[i])
+      data.push(curves.user[i])
     }
+    timeAxis(options, { logTime, axis })
     // eslint-disable-next-line new-cap, no-new
     new uPlot(options, data, cell)
   })
+  return stretches
 }
 
-/** All species on one chart, one colour per species. */
-export function drawCombined (container, result) {
+/** All species on one chart, one colour per species. Options and return as drawIndividual. */
+export function drawCombined (container, result, { logTime = false, fold = false } = {}) {
+  const { curves, shownTime, axis, stretches } = curvesToDraw(result, { logTime, fold })
   const options = baseOptions('All species', container.clientWidth, HEIGHT * 2, result.time_unit)
   options.series = [{ label: 'time', value: (u, v) => fmt(v) }]
-  const data = [result.time]
+  const data = [shownTime]
   result.species.forEach((name, i) => {
     const color = PALETTE[i] || OVERFLOW
     options.series.push(line(`${name} (true)`, color, false))
-    data.push(result.true[i])
-    if (result.user) {
+    data.push(curves.true[i])
+    if (curves.user) {
       options.series.push(line(`${name} (yours)`, color, true))
-      data.push(result.user[i])
+      data.push(curves.user[i])
     }
   })
+  timeAxis(options, { logTime, axis })
   // eslint-disable-next-line new-cap, no-new
   new uPlot(options, data, container)
+  return stretches
 }
 
 /**
@@ -211,10 +239,9 @@ export function drawRuns (container, runs, { logTime = false, fold = false, repl
     const cell = document.createElement('div')
     grid.appendChild(cell)
     const options = baseOptions(name, cell.clientWidth, HEIGHT, timeUnit)
-    if (logTime) options.scales.x.distr = 3
     options.series = [{ label: 'time', value: (u, v) => fmt(v) }]
       .concat(runs.map(({ label, color }) => ({ ...line(label, color, false), spanGaps: true })))
-    if (axis) foldedAxisOptions(options, axis)
+    timeAxis(options, { logTime, axis })
     const data = [shownTime].concat(runs.map((run, r) => joined[1 + r * species.length + s]))
     // eslint-disable-next-line new-cap
     plots.push(new uPlot(options, data, cell))
