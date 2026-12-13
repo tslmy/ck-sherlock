@@ -31,10 +31,18 @@ example. In short:
   in J/mol; `type: three-body` with `efficiencies` where the source has them;
   `type: falloff` with `low-P-rate-constant`, `high-P-rate-constant` and `Troe`).
   List only efficiencies of the puzzle's own species.
+- `light` (optional): steps the bench's gas lamp drives, such as
+  `{"splits": "Br2", "into": ["Br", "Br"], "rate": 0.1}`. While the lamp is lit,
+  the species splits at `rate` per second, one way only. The rate is the lamp's
+  brightness, which we choose; it is not from the literature. The lamp is the
+  page's light and dark theme, and each run records whether it was lit.
 
 An amount of 1 is a partial pressure of 1 bar. Time is rescaled per experiment so
 that half of the reaction is over at 10 time units; the charts show seconds. The
 player's reactions get their equilibrium constants from the same thermochemistry.
+A player's step that is a true step also takes on its published third bodies, and
+a light-driven step the player names runs at the lamp's rate, so only one number
+per step is fitted.
 
 `tests/test_kinetics_against_cantera.py` rebuilds each such puzzle in Cantera and
 checks the equilibrium constants and the true curves.

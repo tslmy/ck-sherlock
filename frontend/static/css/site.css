@@ -162,3 +162,8 @@ h1, h2, h3, h4, .display-4, .navbar-brand, .modal-title, .card-title {
   line-height: 1;
   color: var(--bs-warning-text-emphasis);
 }
+
+/* The GitHub mark is black; light it up when the lamp is out. */
+[data-bs-theme="dark"] .github-mark {
+  filter: invert(1);
+}

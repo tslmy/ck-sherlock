@@ -41,6 +41,16 @@ optionally Cantera's `Troe` parameters; its rate depends on [M] as in Cantera.
 
 In the game, an amount of 1 means a partial pressure of 1 bar at the reaction
 temperature. With that unit the concentration equilibrium constant is simply Kp.
+
+A block may also list steps that light drives, which Cantera has no format for:
+
+        "light": [{"splits": "Br2", "into": ["Br", "Br"], "rate": 0.01}]
+
+While the bench's gas lamp is lit, each such step splits its species at `rate`
+per second, in that direction only: light pushes a mixture away from thermal
+equilibrium rather than towards it. The rate is the lamp's brightness, ours to
+choose, not a published number. The step's reverse still runs thermally through
+the reaction rows above.
 """
 
 from __future__ import annotations
@@ -115,14 +125,77 @@ class Channels(NamedTuple):
 
 
 @dataclass
+class Light:
+    """
+    Steps driven by the gas lamp: each splits one species at a fixed rate.
+
+    `split` holds the index of the species each step splits, `change` how one such
+    step changes every species (one row per step), and `rates` the rates per second.
+    """
+
+    split: np.ndarray
+    change: np.ndarray
+    rates: np.ndarray
+
+    @classmethod
+    def from_list(cls, entries: list[dict], species: list[str]) -> "Light":
+        change = np.zeros((len(entries), len(species)))
+        for row, entry in enumerate(entries):
+            for name in [entry["splits"], *entry["into"]]:
+                if name not in species:
+                    raise ValueError(f"A light-driven step names {name!r}, which is not a species.")
+            change[row, species.index(entry["splits"])] -= 1.0
+            for name in entry["into"]:
+                change[row, species.index(name)] += 1.0
+            if not float(entry["rate"]) > 0:
+                raise ValueError("A light-driven step needs a rate above 0.")
+        return cls(
+            np.array([species.index(e["splits"]) for e in entries], dtype=int),
+            change,
+            np.array([float(e["rate"]) for e in entries]),
+        )
+
+    def matching(self, coefficient_array: np.ndarray) -> "Light | None":
+        """
+        The light-driven steps that appear among these rows, written either way
+        round: a player's step is lit only if they named it. None if there are none.
+        """
+        rows = np.asarray(coefficient_array, dtype=float)
+        keep = [
+            i
+            for i, change in enumerate(self.change)
+            if any(np.array_equal(change, r) or np.array_equal(change, -r) for r in rows)
+        ]
+        if not keep:
+            return None
+        return Light(self.split[keep], self.change[keep], self.rates[keep])
+
+    def events(self, conc: np.ndarray, time_unit: float = 1.0) -> np.ndarray:
+        """How often each light-driven step happens, per `time_unit` seconds."""
+        return time_unit * self.rates * np.maximum(np.asarray(conc)[..., self.split], 0.0)
+
+    def rate_of_change(self, conc: np.ndarray, time_unit: float = 1.0) -> np.ndarray:
+        """d[species]/dt from light alone, per `time_unit` seconds."""
+        return self.events(conc, time_unit) @ self.change
+
+    def flow(self, conc: np.ndarray, time_unit: float = 1.0) -> np.ndarray:
+        """How much light moves through each species, whichever way."""
+        return self.events(conc, time_unit) @ np.abs(self.change)
+
+
+@dataclass
 class Kinetics:
     species: list[str]
     thermo: dict[str, dict]
     reactions: list[list[dict]]
     source: str = ""
+    # The light-driven steps, if the lamp is lit and the block has any.
+    light: Light | None = None
 
     @classmethod
-    def from_dict(cls, block: dict, species: list[str]) -> "Kinetics":
+    def from_dict(
+        cls, block: dict, species: list[str], lamp_lit: bool = False
+    ) -> "Kinetics":
         thermo = {name: dict(block["thermo"][name]) for name in species}
         for name, entry in thermo.items():
             needed = (
@@ -146,10 +219,18 @@ class Kinetics:
                     missing = {"A", "b", "Ea"} - channel.get(key, {}).keys()
                     if missing:
                         raise ValueError(f"A {key} lacks {sorted(missing)}.")
-        return cls(list(species), thermo, reactions, block.get("source", ""))
+        light = (
+            Light.from_list(block["light"], list(species))
+            if lamp_lit and block.get("light")
+            else None
+        )
+        return cls(list(species), thermo, reactions, block.get("source", ""), light)
 
     def subset(self, rows: list[int], species: list[str]) -> "Kinetics":
-        """The kinetics of some of the reactions, over some of the species."""
+        """
+        The kinetics of some of the reactions, over some of the species, in the
+        dark: a reagent waits in its canister away from the lamp.
+        """
         return Kinetics(
             list(species),
             {name: self.thermo[name] for name in species},
@@ -247,6 +328,62 @@ def falloff_factor(
     return reduced_pressure / (1.0 + reduced_pressure) * 10.0**log_f
 
 
+def third_body_factors(
+    kinetics: Kinetics,
+    puzzle_coefficient_array: np.ndarray,
+    coefficient_array: np.ndarray,
+    temperature: float,
+):
+    """
+    How [M] scales each of a player's steps, as a function of the concentrations.
+
+    A player names steps without third bodies, but which molecules help as third
+    bodies is published, like the thermochemistry. So a player's step that is a
+    true step (either way round) takes on that step's [M]: each channel's [M],
+    weighted by that channel's share of the rate when every [M] is 1 (k∞ for a
+    falloff channel, whose own factor then runs from 0 to 1). The fit then
+    finds one number per step, as before. Returns None if no step needs it.
+    """
+    true_rows = np.asarray(puzzle_coefficient_array, dtype=float)
+    channels = kinetics.channels(
+        np.where(true_rows < 0, -true_rows, 0.0), temperature, 1.0
+    )
+    owners, constants = channels.owners, channels.constants
+    depends_on_m = channels.needs_m | channels.falloff
+    rows = []
+    for row in np.asarray(coefficient_array, dtype=float):
+        match = [
+            j
+            for j, true_row in enumerate(true_rows)
+            if np.array_equal(row, true_row) or np.array_equal(row, -true_row)
+        ]
+        mine = owners == match[0] if match else np.zeros_like(owners, dtype=bool)
+        rows.append(mine if depends_on_m[mine].any() else None)
+    if all(row is None for row in rows):
+        return None
+    # Per player step: each channel's share of the rate when every species counts once.
+    shares = np.zeros((len(rows), len(owners)))
+    for i, mine in enumerate(rows):
+        if mine is not None:
+            shares[i, mine] = constants[mine] / constants[mine].sum()
+    plain = np.array([row is None for row in rows])
+
+    falloff = np.flatnonzero(channels.falloff)
+    low_over_high = channels.low[falloff] / constants[falloff]
+
+    def factors(conc: np.ndarray) -> np.ndarray:
+        conc = np.maximum(np.asarray(conc), 0.0)
+        m = conc @ channels.efficiencies.T
+        per_channel = np.where(channels.needs_m, m, 1.0)
+        if falloff.size:
+            per_channel[..., falloff] = falloff_factor(
+                low_over_high * m[..., falloff], channels.log10_center[falloff]
+            )
+        return np.where(plain, 1.0, per_channel @ shares.T)
+
+    return factors
+
+
 def make_rate_function(
     coefficient_array: np.ndarray,
     reactant_coefficient_array: np.ndarray,
@@ -283,6 +420,7 @@ def half_reaction_time(
     coefficient_array: np.ndarray,
     initial: np.ndarray,
     longest: float = 1.0e7,
+    light: Light | None = None,
 ) -> float:
     """
     Seconds until the mixture has made half of its total change.
@@ -293,7 +431,8 @@ def half_reaction_time(
     """
 
     def rhs(_t, conc):
-        return rate_function(conc) @ coefficient_array
+        change = rate_function(conc) @ coefficient_array
+        return change if light is None else change + light.rate_of_change(conc)
 
     times = np.concatenate([[0.0], np.logspace(-9, np.log10(longest), 400)])
     # LSODA is quick but gives up on explosive chains such as H2 + O2; BDF

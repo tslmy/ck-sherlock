@@ -76,6 +76,16 @@
     "temperature": 600.0,
     "kinetics": {
         "source": "Rates: Dixon-Lewis et al., Combust. Flame 159 (2012) 528, Table 3 (H + H + M from its supplementary mechanism). Thermo: NIST-JANAF.",
+        "light": [
+            {
+                "splits": "Br2",
+                "into": [
+                    "Br",
+                    "Br"
+                ],
+                "rate": 0.1
+            }
+        ],
         "thermo": {
             "Br2": {
                 "h0": 30910,

@@ -92,7 +92,11 @@ def prepare_experiment(
     )
     # Published rate parameters, if the puzzle has them.
     puzzle_kinetics = (
-        kinetics.Kinetics.from_dict(puzzle_definition["kinetics"], species_list)
+        kinetics.Kinetics.from_dict(
+            puzzle_definition["kinetics"],
+            species_list,
+            lamp_lit=bool(data.get("lamp", False)),
+        )
         if "kinetics" in puzzle_definition
         else None
     )
@@ -252,20 +256,25 @@ def run_experiments_together(
     Run the true mechanism in every run, then fit the player's mechanism to all
     of them at once and score it on each.
 
-    Each run is {temperature, conditions}, as a plot request has them. Rate
+    Each run is {temperature, conditions, lamp}, as a plot request has them. Rate
     constants depend on the temperature only, so the runs at one temperature share
     one set of fitted rate constants: a mechanism that only explains one starting
     mix scores badly on the others.
     """
     logger = logging.getLogger(data["jobID"]).getChild("run_experiments")
     this_solution = make_solution(data, puzzle_definition)
-    conditions, true_runs, units = [], [], []
+    conditions, true_runs, units, run_kinetics = [], [], [], []
     puzzle_kinetics = None
     for number, run in enumerate(runs, start=1):
         if len(runs) > 1:
             logger.info("    Run %i of %i:", number, len(runs))
         this_puzzle, this_condition, puzzle_kinetics = prepare_experiment(
-            {**data, "conditions": run["conditions"]},
+            # Each run keeps its own lamp; a run that doesn't say uses the page's.
+            {
+                **data,
+                "conditions": run["conditions"],
+                "lamp": run.get("lamp", data.get("lamp", False)),
+            },
             puzzle_definition,
             run["temperature"],
         )
@@ -280,6 +289,7 @@ def run_experiments_together(
         )
         conditions.append(this_condition)
         units.append(report.get("seconds_per_time_unit"))
+        run_kinetics.append(puzzle_kinetics)
 
     user_runs: list[np.ndarray | None] = [None] * len(runs)
     by_temperature: dict[float, list[int]] = {}
@@ -296,6 +306,10 @@ def run_experiments_together(
             diag=diag,
             kinetics=puzzle_kinetics,
             seconds_per_time_unit=[units[i] for i in indices],
+            puzzle_coefficient_array=np.array(
+                puzzle_definition["coefficient_array"], dtype=float
+            ),
+            run_kinetics=[run_kinetics[i] for i in indices],
         )
         for i, user_data in zip(indices, fitted, strict=True):
             user_runs[i] = user_data
@@ -370,8 +384,8 @@ def simulate(
     Run a plot request and return plain data that a browser can draw.
 
     `data` is the request the play page builds (jobID, reactions, temperature,
-    conditions). It may also hold "runs", a list of {label, temperature,
-    conditions}: then the player's mechanism is fitted to all of them at once and
+    conditions, lamp). It may also hold "runs", a list of {label, temperature,
+    conditions, lamp}: then the player's mechanism is fitted to all of them at once and
     scored on each, instead of on the one mix of temperature and conditions.
 
     The result holds the species names in index order and "runs": per run, its

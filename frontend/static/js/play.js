@@ -3,6 +3,7 @@ import { drawIndividual, drawCombined, drawRuns, runColor } from './charts.js'
 import { describeRun, matchingRun, scoringRuns } from './bench.js'
 import { loadRuns, saveRuns } from './bench-store.js'
 import { describeFolds } from './fold.js'
+import { DIM_HINT, lampIsLit, tooDim } from './lamp.js'
 import { readNumber } from './numbers.js'
 import { initHints, stepsOf } from './hints.js'
 import { countPlot, loadPlots, plotKey } from './plots.js'
@@ -199,8 +200,8 @@ const failJob = (jobID, message) => {
 }
 
 /**
- * Read the mix: the temperature, and how much of each species goes in (and how
- * hot each starting species was). Every number field is read first, so a blank
+ * Read the mix: the temperature, whether the gas lamp is lit, and how much of
+ * each species goes in (and how hot each starting species was). Every number field is read first, so a blank
  * or half-typed one ("1e") is pointed out here instead of failing deep inside the
  * simulator. Returns null after showing the errors.
  */
@@ -223,7 +224,7 @@ const readMix = ({ quiet = false } = {}) => {
     })
   )
   if (!quiet) $('#inputErrors').text(errors.join(' ')).toggleClass('d-none', errors.length === 0)
-  return errors.length ? null : { temperature, conditions }
+  return errors.length ? null : { temperature, conditions, lamp: lampIsLit() }
 }
 
 /**
@@ -270,6 +271,7 @@ const addRun = ({ number, shown, mix, result }) => {
     label: `Run ${number}`,
     color: runColor(number - 1),
     shown,
+    lamp: mix.lamp,
     mix,
     result
   }
@@ -280,7 +282,7 @@ const addRun = ({ number, shown, mix, result }) => {
       <td class="run-mix"></td>
       <td><button type="button" class="btn-close" aria-label="Remove ${run.label}"></button></td>
     </tr>`)
-  $row.find('.run-mix').text(describeRun(mix.conditions, mix.temperature))
+  $row.find('.run-mix').text(describeRun(mix.conditions, mix.temperature, mix.lamp))
   if (!result) $row.find('.run-mix').append(`<span class="run-status text-secondary ms-2">${SPINNER}running…</span>`)
   $row.find('input').prop('checked', shown).on('change', function () {
     run.shown = this.checked
@@ -326,6 +328,10 @@ const finishRun = (run, result) => {
   saveBench()
   $(`#${run.id} .run-status`).remove()
   drawBench(run)
+  // Once, a free nudge when a run in the dark went nowhere for want of light.
+  if (tooDim(puzzleData, run.lamp, result) && !$('#dimHint').length) {
+    $('#hintList').append($('<li class="list-group-item" id="dimHint"></li>').text(DIM_HINT))
+  }
 }
 
 const failRun = (run, message) => {
@@ -362,6 +368,7 @@ const plotRequest = (jobID, reactions, runs) => JSON.stringify({
   reactions,
   temperature: runs[0].temperature,
   conditions: runs[0].conditions,
+  lamp: runs[0].lamp,
   runs
 })
 
@@ -544,6 +551,7 @@ $(async () => {
   $('#plotButton').on('click', plot)
   $('#runExperimentButton').on('click', runExperiment)
   $(document).on('input', '#conditionTbody input, #reactionTemperature', updateRunButton)
+  $(document).on('click', '#lampSwitch', updateRunButton)
   // A log axis already shows fast and slow stretches together, so the two
   // switches take turns.
   $('#logTimeSwitch').on('change', function () {
