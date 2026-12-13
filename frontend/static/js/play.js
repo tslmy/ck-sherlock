@@ -1,6 +1,7 @@
 import { reverseDict, checkBalance, checkOverallBalance } from './shared.js'
 import { drawIndividual, drawCombined, drawRuns, runColor } from './charts.js'
 import { describeRun } from './bench.js'
+import { lampIsLit } from './lamp.js'
 import { readNumber } from './numbers.js'
 import { initHints } from './hints.js'
 import { nextPuzzle, PASS_MARK, recordScore } from './progress.js'
@@ -122,8 +123,8 @@ const failJob = (jobID, message) => {
 }
 
 /**
- * Read the mix: the temperature, and how much of each species goes in (and how
- * hot each starting species was). Every number field is read first, so a blank
+ * Read the mix: the temperature, whether the gas lamp is lit, and how much of
+ * each species goes in (and how hot each starting species was). Every number field is read first, so a blank
  * or half-typed one ("1e") is pointed out here instead of failing deep inside the
  * simulator. Returns null after showing the errors.
  */
@@ -146,7 +147,7 @@ const readMix = () => {
     })
   )
   $('#inputErrors').text(errors.join(' ')).toggleClass('d-none', errors.length === 0)
-  return errors.length ? null : { temperature, conditions }
+  return errors.length ? null : { temperature, conditions, lamp: lampIsLit() }
 }
 
 /** Run the true mechanism alone with this mix, and add it to the experiments. */
@@ -168,7 +169,7 @@ const runExperiment = () => {
       <td class="run-mix"></td>
       <td><button type="button" class="btn-close" aria-label="Remove ${run.label}"></button></td>
     </tr>`)
-  $row.find('.run-mix').text(describeRun(mix.conditions, mix.temperature)).append(`<span class="run-status text-secondary ms-2">${SPINNER}running…</span>`)
+  $row.find('.run-mix').text(describeRun(mix.conditions, mix.temperature, mix.lamp)).append(`<span class="run-status text-secondary ms-2">${SPINNER}running…</span>`)
   $row.find('input').on('change', function () {
     run.shown = this.checked
     drawBench()
@@ -216,7 +217,7 @@ const plot = function () {
     .map((row) => Array.from($(row).find('td > select')).map((select) => select.value))
   const mix = readMix()
   if (!mix) return
-  const { temperature, conditions } = mix
+  const { temperature, conditions, lamp } = mix
 
   // Element ids must not start with a digit.
   const jobID = `job-${crypto.randomUUID()}`
@@ -246,7 +247,7 @@ const plot = function () {
   worker.postMessage({
     type: 'run',
     id: jobID,
-    request: JSON.stringify({ jobID, reactions, temperature, conditions }),
+    request: JSON.stringify({ jobID, reactions, temperature, conditions, lamp }),
     puzzle: JSON.stringify(puzzleData)
   })
 }
