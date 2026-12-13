@@ -66,10 +66,12 @@ export function hintTexts (steps, playerSteps) {
  * Wire up the hint box on the play page.
  * @param {Object} puzzle the loaded puzzle file
  * @param {Function} showAnswer fills the table with the true mechanism
+ * @returns {Function} how many hints were taken; showing the answer counts as all three
  */
 export function initHints (puzzle, showAnswer) {
   const steps = stepsOf(puzzle)
   let shown = 0
+  let answerShown = false
   const $hintButton = $('#hintButton')
   $hintButton.on('click', () => {
     const text = hintTexts(steps, readPlayerSteps())[shown]
@@ -82,6 +84,8 @@ export function initHints (puzzle, showAnswer) {
   $('#showAnswerButton').on('click', () => modal.show())
   $('#confirmAnswerButton').on('click', () => {
     modal.hide()
+    answerShown = true
     showAnswer()
   })
+  return () => (answerShown ? 3 : shown)
 }
