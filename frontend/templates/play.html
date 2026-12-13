@@ -77,7 +77,7 @@
   </div>
   <div class="pt-5 d-none" id="bench">
     <h3>Watson's casebook</h3>
-    <p class="text-secondary mb-2">Every experiment you run, one colour per run, on one shared time axis. Untick a run to hide it.</p>
+    <p class="text-secondary mb-2">Every experiment you run, one colour per run, on one shared time axis. Untick a run to hide it. Runs stay here when you come back to this puzzle.</p>
     <div class="table-responsive">
       <table class="table table-sm align-middle mb-2" id="runTable">
         <thead>
@@ -91,6 +91,7 @@
         <tbody id="runTbody"></tbody>
       </table>
     </div>
+    <button class="btn btn-outline-secondary btn-sm mb-3" id="clearRunsButton" type="button">Clear all runs</button>
     <div class="form-check form-switch">
       <input class="form-check-input" type="checkbox" role="switch" id="logTimeSwitch" />
       <label class="form-check-label" for="logTimeSwitch">Log time axis, to see fast and slow runs together</label>
