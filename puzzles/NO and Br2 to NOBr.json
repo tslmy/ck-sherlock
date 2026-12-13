@@ -1,0 +1,42 @@
+{
+    "coefficient_dict": {
+        "NO": 0,
+        "Br2": 2,
+        "N2O2": 1,
+        "NOBr": 3
+    },
+    "reagents": [
+        "NO",
+        "Br2"
+    ],
+    "coefficient_array": [
+        [
+            0.0,
+            -1.0,
+            -1.0,
+            2.0
+        ],
+        [
+            -2.0,
+            1.0,
+            0.0,
+            0.0
+        ]
+    ],
+    "reagentPERs": {
+        "NO": [
+            false,
+            true
+        ],
+        "Br2": [
+            false,
+            false
+        ]
+    },
+    "energy_dict": {
+        "NO": 86566.96,
+        "Br2": 3142.184,
+        "N2O2": 202882.16,
+        "NOBr": 82424.8
+    }
+}
