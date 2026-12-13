@@ -8,7 +8,8 @@
 
 import { stepKey } from './hints.js'
 
-const KEY = 'ck-sherlock-stars'
+/** Where the most stars per puzzle are kept. */
+export const STARS_KEY = 'ck-sherlock-stars'
 
 /** A step counts as visible when taking it out moves the score by this many points. */
 export const VISIBLE_CHANGE = 0.5
@@ -74,7 +75,7 @@ export function starCard ({ plots, par, hints, clean }) {
 /** { puzzle name: most stars } from `storage` (localStorage or a stand-in). */
 export function loadStars (storage) {
   try {
-    return JSON.parse(storage.getItem(KEY)) || {}
+    return JSON.parse(storage.getItem(STARS_KEY)) || {}
   } catch {
     return {}
   }
@@ -87,7 +88,7 @@ export function recordStars (storage, name, total) {
   if (best > (stars[name] ?? -1)) {
     stars[name] = best
     try {
-      storage.setItem(KEY, JSON.stringify(stars))
+      storage.setItem(STARS_KEY, JSON.stringify(stars))
     } catch {
       // Private browsing or a full storage: stars just aren't kept.
     }

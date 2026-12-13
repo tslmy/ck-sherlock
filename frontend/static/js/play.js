@@ -2,21 +2,26 @@ import { reverseDict, checkBalance, checkOverallBalance } from './shared.js'
 import { drawIndividual, drawCombined, drawRuns, runColor } from './charts.js'
 import { describeRun, matchingRun, scoringRuns } from './bench.js'
 import { loadRuns, saveRuns } from './bench-store.js'
+import { celebrate } from './celebrate.js'
+import { axisOptions, holdHeight } from './chart-view.js'
 import { describeFolds } from './fold.js'
-import { DIM_HINT, lampIsLit, tooDim } from './lamp.js'
+import { showFormula } from './formula.js'
+import { DIM_HINT, LAMP_SWITCHES, lampIsLit, tooDim } from './lamp.js'
 import { readNumber } from './numbers.js'
 import { initHints, stepsOf } from './hints.js'
 import { countPlot, loadPlots, plotKey } from './plots.js'
 import { nextPuzzle, PASS_MARK, recordScore } from './progress.js'
 import { showRun, summarizeMatches, worstRun } from './results.js'
 import { chartBox, clearCharts, runPicker } from './run-picker.js'
-import { extraSteps, recordStars, showsInCurves, starCard, starText, toStep } from './stars.js'
+import { forgetPuzzle } from './saved-data.js'
+import { extraSteps, loadStars, recordStars, showsInCurves, starCard, starText, toStep } from './stars.js'
 import { startTour, startTourOnFirstVisit } from './tour.js'
-/* global $, Sortable, cheet, Worker */
+/* global $, Sortable, bootstrap, cheet, Worker */
 
 let puzzleData = null
 let puzzleName = null
 let currentViewType = 'individual'
+let chartView = 'linear' // the time axis of every chart: 'linear', 'log' or 'folded'
 const results = {} // jobID -> simulation result
 const pending = {} // jobID -> button to re-enable
 const benchRuns = [] // bench experiments, in the order they were run
@@ -99,8 +104,7 @@ const finishJob = (jobID, full) => {
   const $picker = runPicker(pane, full, (shown) => {
     results[jobID] = shown
     pane.find('.match-summary').text(summarizeMatches(shown) ?? '')
-    clearCharts(pane)
-    updateAllTabViews()
+    redrawResults()
   })
   if ($picker) pane.find('.runs-summary').after($picker)
   pane.find('.card-footer').text(`Completed at ${new Date().toLocaleString()}`)
@@ -110,7 +114,10 @@ const finishJob = (jobID, full) => {
   if (result.user) {
     const $verdict = verdict(result.score)
     pane.prepend($verdict)
-    if (result.score >= PASS_MARK) showStars($verdict, jobID, result.score)
+    if (result.score >= PASS_MARK) {
+      celebrate()
+      showStars($verdict, jobID, result.score)
+    }
   }
   // The verdict above already gives the score.
   pane.find('.match-summary').text(summarizeMatches(result) ?? '')
@@ -133,7 +140,7 @@ const verdict = (score) => {
   const next = nextPuzzle(JSON.parse($('#catalog').text()), puzzleName)
   $alert.addClass('alert-success').append($('<b></b>').text(`Solved! ${score.toFixed(1)}% match. `))
   if (next) {
-    $alert.append('Next: ', $('<a class="alert-link"></a>').attr('href', `play.html?puzzle=${encodeURIComponent(next.name)}`).text(`${next.name} (${next.difficulty})`))
+    $alert.append('Next: ', $('<a class="alert-link"></a>').attr('href', `play.html?puzzle=${encodeURIComponent(next.name)}`).text(`${next.title} (${next.difficulty})`))
   } else {
     $alert.append('That was the last puzzle. ', $('<a class="alert-link" href="./">Back to the list</a>'))
   }
@@ -160,6 +167,8 @@ const showStars = ($verdict, jobID, score) => {
   Promise.all(extras.map((i) => scoreOf(reactions.filter((_, j) => j !== i), runs))).then((scores) => {
     const card = starCard({ ...counts, clean: scores.every((without) => !showsInCurves(score, without)) })
     recordStars(window.localStorage, puzzleName, card.total)
+    showBestStars()
+    if (card.total === 3) celebrate(3)
     $body.empty().append(
       $('<p class="star-total mb-2"></p>').text(starText(card.total)).attr('aria-label', `${card.total} of 3 stars`),
       card.stars.map((star) => $('<p class="mb-1"></p>').toggleClass('text-secondary', !star.earned)
@@ -174,8 +183,15 @@ const showStars = ($verdict, jobID, score) => {
 
 /** How many plots so far, against the puzzle's par. Experiments are free. */
 const showPlotCount = () => {
-  $('#runCount').text(`Plots so far: ${plotCount}. Par: ${puzzleData.par}.`)
+  $('#runCount').text(`Plots so far: ${plotCount}, par ${puzzleData.par}`)
     .toggleClass('text-danger', plotCount > puzzleData.par)
+}
+
+/** The most stars this puzzle has earned in this browser, if it was ever solved. */
+const showBestStars = () => {
+  const best = loadStars(window.localStorage)[puzzleName]
+  $('#bestStars').text(best === undefined ? '' : `Best: ${starText(best)}`)
+    .attr('aria-label', best === undefined ? null : `Best: ${best} of 3 stars`)
 }
 
 /**
@@ -215,10 +231,10 @@ const readMix = ({ quiet = false } = {}) => {
   }
   const temperature = read($('#reactionTemperature')[0], 'The reaction temperature')
   const conditions = $.makeArray(
-    $('#conditionTbody > tr').map(function () {
-      const name = $('td.species', this).attr('data-species')
-      const condition = { name, amount: read($('td>input.amount', this)[0], `The amount of ${name}`) }
-      const fridge = $('td>input.temperature', this)[0]
+    $('#speciesRow > .species-chip').map(function () {
+      const name = $(this).attr('data-species')
+      const condition = { name, amount: read($('input.amount', this)[0], `The amount of ${name}`) }
+      const fridge = $('input.temperature', this)[0]
       if (fridge) condition.temperature = read(fridge, `The temperature of ${name}`)
       return condition
     })
@@ -245,7 +261,7 @@ const runExperiment = () => {
   if (!mix || matchingRun(benchRuns, mix)) return
   const run = addRun({ number: runCount + 1, shown: true, mix, result: null })
   saveBench()
-  document.getElementById('bench').scrollIntoView({ behavior: 'smooth' })
+  document.getElementById('bench').scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   startRun(run)
 }
 
@@ -349,14 +365,14 @@ const drawBench = (finished) => {
   updatePlotButton()
   // A run that has just finished draws itself in, unless Skip is pressed.
   const $skip = $('#skipReplay').addClass('d-none').off('click')
-  const folds = drawRuns(document.getElementById('runCharts'), runs, {
-    logTime: $('#logTimeSwitch').prop('checked'),
-    fold: $('#foldSwitch').prop('checked'),
+  const container = document.getElementById('runCharts')
+  const folds = holdHeight(container, () => drawRuns(container, runs, {
+    ...axisOptions(chartView),
     replay: Boolean(finished) && runs[runs.length - 1] === finished,
     onReplay: (skip) => $skip.removeClass('d-none').on('click', skip),
     onReplayDone: () => $skip.addClass('d-none')
-  })
-  $('#foldNote').text(runs.length ? describeFolds(folds, runs[0].result.time_unit) : '')
+  }))
+  $('#bench .fold-note').text(runs.length ? describeFolds(folds, runs[0].result.time_unit) : '')
   if (!runs.length && benchRuns.some((run) => run.result)) {
     $('#runCharts').append('<p class="text-secondary">Tick a run to see its curves.</p>')
   }
@@ -394,11 +410,13 @@ const plot = function () {
   requests[jobID] = { reactions, runs, plots }
   if (!counted) $('#plotScope').text('Same steps and runs as an earlier plot, so this one doesn\'t count toward par.')
 
+  $('#resultsPlaceholder').addClass('d-none')
   $('#result_panels').append(`
     <div class="tab-pane" id="${jobID}" role="tabpanel">
       <p class="runs-summary view_individual view_combined mb-2"></p>
       <p class="match-summary view_individual view_combined"></p>
       <p class="chart-key view_individual view_combined"><span class="swatch"></span>true mechanism <span class="swatch dashed ms-3"></span>yours</p>
+      <p class="fold-note small text-secondary view_individual view_combined"></p>
       <div class="charts view_individual"></div>
       <div class="charts view_combined"></div>
       <pre class="view_info job-log"></pre>
@@ -472,9 +490,10 @@ const initializePuzzle = (data) => {
     emptyElementaryReaction.find('select').append(`<option value="${escapeHtml(key)}">${escapeHtml(key)}</option>`)
   }
   addElementaryReaction()
-  if (data.overall) $('#overall').text(`Overall: ${data.overall}`)
+  if (data.overall) showFormula(document.getElementById('overall'), data.overall)
+  $('#difficulty').text(data.difficulty ?? '')
   // With published kinetics an amount of 1 is a partial pressure of 1 bar.
-  if (data.kinetics) $('#amountHeader').text('Amount (bar)')
+  const unit = data.kinetics ? ' (bar)' : ''
   // Starting species first, so players see what goes into the mix.
   const species = Object.keys(data.coefficient_dict)
   const ordered = species.filter((key) => data.reagents.includes(key))
@@ -483,18 +502,20 @@ const initializePuzzle = (data) => {
     const name = escapeHtml(key)
     const isReagent = data.reagents.includes(key)
     const badge = isReagent ? ' <span class="badge text-bg-primary fw-normal">start</span>' : ''
-    const cell = `<td class="species" draggable="true" data-species="${name}">${name}${badge}</td>`
     // Any species can go in; only starting species sit in a canister of their own
     // first, so only they have a temperature.
-    const amount = `<td><input class="amount form-control form-control-sm" type="number" value="${isReagent ? 1 : 0}" min="0" aria-label="Amount of ${name}"></td>`
     const fridge = isReagent
-      ? `<td><input class="temperature form-control form-control-sm" type="number" value="273.15" min="0" aria-label="Temperature of ${name}"></td>`
-      : '<td></td>'
-    const row = `<tr class="${isReagent ? 'reactant' : 'nonReactant'}">${cell}${amount}${fridge}</tr>`
-    $('#conditionTbody').append(row)
+      ? `<label class="species-field">At (K) <input class="temperature form-control form-control-sm" type="number" value="273.15" min="0" aria-label="Temperature of ${name}"></label>`
+      : ''
+    $('#speciesRow').append(`
+      <div class="species-chip ${isReagent ? 'reactant' : 'nonReactant'}" data-species="${name}">
+        <div class="species-name" draggable="true" title="Drag onto a step to use ${name} there">${name}${badge}</div>
+        <label class="species-field">Amount${unit} <input class="amount form-control form-control-sm" type="number" value="${isReagent ? 1 : 0}" min="0" aria-label="Amount of ${name}"></label>
+        ${fridge}
+      </div>`)
   }
-  $('#conditionTbody>tr>td.species').on('dragstart', function (evt) {
-    evt.originalEvent.dataTransfer.setData('species', $(this).attr('data-species'))
+  $('#speciesRow .species-name').on('dragstart', function (evt) {
+    evt.originalEvent.dataTransfer.setData('species', $(this).closest('.species-chip').attr('data-species'))
   })
 }
 
@@ -510,9 +531,36 @@ const updateAllTabViews = () => {
     if (result && currentViewType !== 'info' && $pane.hasClass('active') && !$view.data('drawn')) {
       $view.data('drawn', true)
       const draw = currentViewType === 'individual' ? drawIndividual : drawCombined
-      draw($view.get(0), result)
+      const folds = draw($view.get(0), result, axisOptions(chartView))
+      $pane.find('.fold-note').text(describeFolds(folds, result.time_unit))
     }
   })
+}
+
+/** Draw every result tab's charts again, keeping the page's height while they redraw. */
+const redrawResults = () => holdHeight(document.getElementById('result_panels'), () => {
+  $('#result_panels .tab-pane').each(function () { clearCharts($(this)) })
+  updateAllTabViews()
+})
+
+/**
+ * Show every chart, experiments and results alike, with one time axis view.
+ * Every view switch on the page shows the same choice.
+ */
+const setChartView = (view) => {
+  chartView = view
+  $('[data-chart-view]').each(function () {
+    const on = this.dataset.chartView === view
+    $(this).toggleClass('active', on).attr('aria-pressed', String(on))
+  })
+  drawBench()
+  redrawResults()
+}
+
+/** Forget this puzzle's runs, plots, score and stars, then load it afresh. */
+const startOver = () => {
+  forgetPuzzle(window.localStorage, puzzleName)
+  window.location.reload()
 }
 
 const setView = (viewType) => {
@@ -541,8 +589,9 @@ $(async () => {
   }
   puzzleData = loaded.puzzle
   puzzleName = loaded.name
-  $('#puzzleTitle').text(loaded.name)
-  document.title = `Puzzle: ${loaded.name} | CKWatson`
+  const title = puzzleData.title || loaded.name
+  $('#puzzleTitle').text(title)
+  document.title = `${title} | CKWatson`
   $('input[name="viewType"]').on('change', function () {
     setView($(this).val())
   })
@@ -550,22 +599,15 @@ $(async () => {
   $('#addElementaryReaction').on('click', addElementaryReaction)
   $('#plotButton').on('click', plot)
   $('#runExperimentButton').on('click', runExperiment)
-  $(document).on('input', '#conditionTbody input, #reactionTemperature', updateRunButton)
-  $(document).on('click', '#lampSwitch', updateRunButton)
-  // A log axis already shows fast and slow stretches together, so the two
-  // switches take turns.
-  $('#logTimeSwitch').on('change', function () {
-    if (this.checked) $('#foldSwitch').prop('checked', false)
-    drawBench()
-  })
-  $('#foldSwitch').on('change', function () {
-    if (this.checked) $('#logTimeSwitch').prop('checked', false)
-    drawBench()
-  })
+  $(document).on('input', '#speciesRow input, #reactionTemperature', updateRunButton)
+  $(document).on('click', LAMP_SWITCHES, updateRunButton)
+  $('[data-chart-view]').on('click', function () { setChartView(this.dataset.chartView) })
   $('#clearRunsButton').on('click', clearBench)
+  const startOverModal = new bootstrap.Modal('#startOverModal')
+  $('#startOverButton').on('click', () => startOverModal.show())
+  $('#confirmStartOverButton').on('click', startOver)
   restoreBench()
   Sortable.create(document.getElementById('elementaryReactionsTbody'), sortableParams)
-  Sortable.create(document.getElementById('conditionTbody'), sortableParams)
   Sortable.create(document.getElementById('result_nav'), sortableParams)
   cheet('c h e a t', cheat)
   const tutorial = puzzleData.difficulty === 'Tutorial'
@@ -574,4 +616,5 @@ $(async () => {
   hintsTaken = initHints(puzzleData, cheat)
   plotCount = loadPlots(window.localStorage, puzzleName).length
   showPlotCount()
+  showBestStars()
 })

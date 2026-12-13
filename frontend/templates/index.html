@@ -10,7 +10,7 @@
       called a "Puzzle".
     </p>
     <hr class="my-4" />
-    <p>Pick a puzzle below. New here? Start with the one marked <b>Start here</b>.</p>
+    <p class="mb-0">Pick a puzzle below. New here? Start with the one marked <b>Start here</b>.</p>
   </div>
   <div class="row">
     {% set badge = {"Tutorial": "text-bg-info", "Starter": "text-bg-success", "Medium": "text-bg-warning", "Hard": "text-bg-danger"} %}
@@ -24,7 +24,7 @@
               {% if loop.first %}<span class="badge text-bg-primary">Start here</span>{% endif %}
               <span class="badge text-bg-light border progress-badge d-none"></span>
             </p>
-            <h3 class="card-title h4">{{ puzzle.name }}</h3>
+            <h3 class="card-title h4">{{ puzzle.title }}</h3>
             <p class="card-text mb-1">{{ puzzle.overall }}</p>
             <p class="card-text small text-secondary">{{ puzzle.species }} species, {{ puzzle.steps }} steps to find, par {{ puzzle.par }} {{ 'plot' if puzzle.par == 1 else 'plots' }}</p>
           </div>
@@ -32,6 +32,33 @@
       </a>
     </div>
     {% endfor %}
+  </div>
+  <p class="text-end pb-4">
+    <button type="button" class="btn btn-outline-danger btn-sm" id="startOverButton">Start over: forget all my progress</button>
+  </p>
+</div>
+<div class="modal fade" id="startOverModal" tabindex="-1" aria-labelledby="startOverModalTitle" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title fs-5" id="startOverModalTitle">Forget all your progress?</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p>This forgets everything CKWatson keeps in this browser:</p>
+        <ul class="mb-2">
+          <li>your experiment runs on every puzzle,</li>
+          <li>the plots counted toward par,</li>
+          <li>your best scores and stars,</li>
+          <li>that you have seen the tour, and whether the gas lamp is lit.</li>
+        </ul>
+        <p class="mb-0">It can't be undone.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Keep my progress</button>
+        <button type="button" class="btn btn-danger" id="confirmStartOverButton">Forget everything</button>
+      </div>
+    </div>
   </div>
 </div>
 {% endblock %}

@@ -1,9 +1,8 @@
 // Keeps the bench runs of each puzzle in localStorage, so they survive a reload.
 // Without a DOM, so it can be tested in Node.
 
-const KEY_PREFIX = 'ck-sherlock-bench:'
-
-const key = (puzzle) => KEY_PREFIX + puzzle
+/** Where a puzzle's runs are kept. */
+export const benchKey = (puzzle) => `ck-sherlock-bench:${puzzle}`
 
 /** What is kept of a run: its number, whether it is shown, its mix and result. */
 const stored = ({ number, shown, mix, result }, withResult) =>
@@ -16,12 +15,12 @@ const stored = ({ number, shown, mix, result }, withResult) =>
  */
 export function saveRuns (storage, puzzle, runs) {
   if (!runs.length) {
-    storage.removeItem(key(puzzle))
+    storage.removeItem(benchKey(puzzle))
     return 'all'
   }
   for (const [withResult, kept] of [[true, 'all'], [false, 'mixes']]) {
     try {
-      storage.setItem(key(puzzle), JSON.stringify(runs.map((run) => stored(run, withResult))))
+      storage.setItem(benchKey(puzzle), JSON.stringify(runs.map((run) => stored(run, withResult))))
       return kept
     } catch (error) {
       // Over the quota: try again without the curves.
@@ -37,7 +36,7 @@ export function saveRuns (storage, puzzle, runs) {
 export function loadRuns (storage, puzzle) {
   let runs
   try {
-    runs = JSON.parse(storage.getItem(key(puzzle)) ?? '[]')
+    runs = JSON.parse(storage.getItem(benchKey(puzzle)) ?? '[]')
   } catch (error) {
     return []
   }

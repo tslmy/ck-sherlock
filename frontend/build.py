@@ -27,6 +27,7 @@ VERSIONS = {
     "uplot": "1.6.32",
     "driverjs": "1.14.0",
     "caslon": "5.3.1",
+    "confetti": "1.9.4",
 }
 
 
@@ -38,7 +39,7 @@ DIFFICULTIES = ("Tutorial", "Starter", "Medium", "Hard")
 
 
 def puzzle_catalog() -> list[dict]:
-    """Each puzzle's name, difficulty, overall reaction, size and par, easiest first."""
+    """Each puzzle's name, title, difficulty, overall reaction, size and par, easiest first."""
     catalog = []
     for name in puzzle_names():
         puzzle = json.loads((ROOT / "puzzles" / f"{name}.json").read_text())
@@ -47,9 +48,15 @@ def puzzle_catalog() -> list[dict]:
         par = puzzle.get("par")
         if not isinstance(par, int) or isinstance(par, bool) or par < 1:
             raise ValueError(f"{name}: par must be a whole number of plots, 1 or more")
+        title = puzzle.get("title")
+        if not isinstance(title, str) or not title.strip():
+            raise ValueError(
+                f"{name}: title must be the puzzle's name as players see it"
+            )
         catalog.append(
             {
                 "name": name,
+                "title": title,
                 "difficulty": puzzle["difficulty"],
                 "overall": puzzle["overall"],
                 "species": len(puzzle["coefficient_dict"]),

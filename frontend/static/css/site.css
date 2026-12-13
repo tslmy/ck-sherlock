@@ -167,3 +167,76 @@ h1, h2, h3, h4, .display-4, .navbar-brand, .modal-title, .card-title {
 [data-bs-theme="dark"] .github-mark {
   filter: invert(1);
 }
+
+/* The play page reads top to bottom: the reaction, the species, the experiments,
+ * your steps, the results. */
+.puzzle-equation {
+  font-family: "Libre Caslon Text", Georgia, "Times New Roman", serif;
+  font-size: clamp(1.4rem, 1rem + 2vw, 2.25rem);
+  line-height: 1.3;
+}
+
+.puzzle-meta {
+  min-width: 10rem;
+}
+
+.species-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.species-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 8.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 0.5rem;
+  background: var(--bs-tertiary-bg);
+}
+
+.species-chip.reactant {
+  border-color: rgba(var(--ck-accent-rgb), 0.6);
+}
+
+.species-name {
+  font-weight: 600;
+  cursor: grab;
+}
+
+.species-field {
+  font-size: 0.8rem;
+  color: var(--bs-secondary-color);
+}
+
+.species-field .form-control {
+  max-width: 8rem;
+}
+
+.mix-temperature {
+  width: auto;
+}
+
+.mix-temperature .form-control {
+  max-width: 7rem;
+}
+
+/* Results keep their room before the first plot, so the page doesn't grow
+ * under the reader when it lands. */
+.results-body {
+  min-height: 24rem;
+}
+
+.results-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 24rem;
+  padding: 2rem;
+  text-align: center;
+  color: var(--bs-secondary-color);
+  border: 2px dashed var(--bs-border-color);
+  border-radius: 0.5rem;
+}

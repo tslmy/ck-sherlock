@@ -9,7 +9,7 @@ const overview = {
   popover: { title: 'The reaction to explain', description: 'This is what happens overall. Your job is to find the elementary steps that make it happen.' }
 }
 const species = {
-  element: '#condition',
+  element: '#speciesRow',
   popover: { title: 'The species', description: 'Species marked <b>start</b> go into the mix: you can change how much and how hot. You can also add some of any other species at the start.' }
 }
 const results = {
@@ -24,12 +24,12 @@ export function tourSteps (tutorial) {
       overview,
       species,
       {
-        element: '#elementaryReactions',
-        popover: { title: 'Your mechanism', description: 'Each row is one elementary step: up to two species react to give up to two species. A row turns green when it is balanced. Add a row for each step you suspect.' }
+        element: '#experimentControls',
+        popover: { title: 'Experiment first', description: 'Run experiment runs only the true mechanism with the mix you set, and it is free. Change the amounts, the temperature or the lamp and run again: every run joins the same charts, so you can see what each change does. Linear, Log and Folded change how the charts show time.' }
       },
       {
-        element: '#runExperimentButton',
-        popover: { title: 'Experiment first', description: 'Run experiment runs only the true mechanism with the mix you set, and it is free. Change the amounts or the temperature and run again: every run joins the same charts, so you can see what each change does.' }
+        element: '#elementaryReactions',
+        popover: { title: 'Your mechanism', description: 'Each row is one elementary step: up to two species react to give up to two species. A row turns green when it is balanced. Add a row for each step you suspect.' }
       },
       {
         element: '#plotButton',
