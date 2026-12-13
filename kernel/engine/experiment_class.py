@@ -603,23 +603,20 @@ class Experiment:
 
     def get_matrix_rate_solution(self, job_id: str = "unknown job"):
         """
-        Computes the rate constants for a chemical reaction system using a matrix-based approach.
+        Fit this experiment's rate constants to its own curves (see
+        fit_from_plateau_jointly, which this calls with this experiment alone).
+        """
+        return fit_from_plateau_jointly([self], job_id)
 
-        This method calculates the forward and backward rate constants for a set of chemical reactions
-        based on experimental data, including concentration profiles and reaction coefficients. It uses
-        matrix operations to solve for the rate constants and ensures that the results are consistent
-        with the experimental equilibrium constants.
+    def mass_action_system(
+        self, equilibrium_constants: np.ndarray, job_id: str = "unknown job"
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """
+        Build this experiment's share of the least-squares problem for the forward
+        rate constants f: the normal equations M f = X, given each reaction's Keq.
 
-        Args:
-            job_id (str): A unique identifier for the job, used for logging purposes. Defaults to "unknown job".
-
-        Returns:
-            np.ndarray: A 2D array containing the forward and backward rate constants for each reaction.
-                        The shape of the array is (number_of_reactions, 2), where the first column contains
-                        the forward rate constants and the second column contains the backward rate constants.
-
-        Raises:
-            HANDY.NegativeCoefficientException: If any of the calculated rate constants are negative.
+        Several experiments of the same mechanism at the same temperature share
+        their rate constants, so their M and X simply add up.
 
         Notes:
             - The method slices the concentration and time arrays to focus on a specific time range for
@@ -704,8 +701,7 @@ class Experiment:
             + str(table).replace("\n", "\n                 ")
         )
 
-        # we calculate the Keq based on experimental definition, concentration ratios on the 'plateau'
-        emKeq = self.find_experimental_Keq_array(job_id)
+        emKeq = equilibrium_constants
         Q = self.get_mass_action_imbalance(emKeq, slice_of_concentrations)
         logger.debug(f"               `Q` is a {Q.shape} array.")
 
@@ -736,97 +732,32 @@ class Experiment:
         for a in range(self.number_of_reactions):
             X[a] = np.sum(dSdt[:, 0, :] * A[:, a, :])
 
-        # logger.info("M: \n" + str(M))
-        # calculate the eigenvalues and eigenvectors
-        if np.all(np.transpose(M) == M):
-            logger.info("			We just confirmed that M is symmetric.")
-            e_values, e_vectors = np.linalg.eigh(M)
-        else:
-            logger.info(
-                "			Uh Oh, M doesn't seem to be symmetric, do we have a problem?"
-            )
-            e_values, e_vectors = np.linalg.eig(M)
-
-        # logger.info("\nEigenvectors\n" + str(e_vectors)
-        # 	+ "\nEigenvalues\n"  + str(e_values))
-
-        # check if eigenvectors are singular
-        # if not then we should be able to check if they are correct
-        if np.linalg.det(e_vectors) == 0:
-
-            logger.info("			P is singular, (determinant = 0)")
-        else:
-            temp = e_vectors * np.transpose(e_vectors)
-
-            logger.info(
-                "			We check that P-1AP = Eigenvalues"
-                + "\n"
-                + str(np.diag(np.linalg.inv(e_vectors) * M * e_vectors))
-                + "\n"
-                + "Check e_vectors*transpose(e_vectors) = I (the identity matrix)"
-                + "\n"
-                + str(temp)
-            )
-
-        # calculate the inverse of the M matrix
-        M_inverse = np.zeros(
-            (self.number_of_reactions, self.number_of_reactions), dtype=float
-        )
-        masked_e_values = ma.masked_less(
-            e_values, Experiment.EIGENVALUE_TOLERANCE
-        )  # mask any values less than our tolerance parameter
-
-        # logger.info("Eval shape: " + str(e_values.shape)
-        # 	+ "\n Evals: " + HANDY.np_repr(e_values)
-        # 	+ "\n Masked eval shape: " + str(masked_e_values.shape)
-        # 	+ "\n Masked evals: " + HANDY.np_repr(masked_e_values))
-        for a in range(self.number_of_reactions):
-            for b in range(self.number_of_reactions):
-                M_inverse[a, b] = np.sum(
-                    e_vectors[a, :] * e_vectors[b, :] / masked_e_values
-                )
-
-        M_inverse = np.nan_to_num(M_inverse)
-        # print out the forward rate constants
-        f_guess = np.asarray(M_inverse @ X)
-        b_guess = f_guess / emKeq[:, np.newaxis]
-        self.reactant_rate_constants = np.nan_to_num(f_guess.flatten())
-        self.product_rate_constants = np.nan_to_num(b_guess.flatten())
-
-        logger.info(
-            f"			reactant rate constants: {self.reactant_rate_constants}\n"
-            f"           product rate constants: {self.product_rate_constants}"
-        )
-        self.rate_constant_array = np.concatenate((f_guess, b_guess), axis=1)
-        # now we check for negative rate constants
-        check = np.all(np.less(self.rate_constant_array, 0.0), axis=1)
-        if np.any(check):
-            sys.stdout.flush()
-            raise HANDY.NegativeCoefficientException(check)
-
-        return self.rate_constant_array
+        return M, X
 
     def fit_rate_constants_with_known_Keq(
         self, equilibrium_constants: np.ndarray, job_id: str = "unknown job"
     ) -> np.ndarray:
         """
-        Fit forward rate constants to the measured curves, knowing each Keq.
-
-        This is the fit for puzzles with published kinetics. Thermochemistry is
-        public knowledge, so each proposed reaction's Keq comes from real data, and
-        only one rate constant per reaction is unknown. The curves then obey
-
-            C(t) - C(0) = sum over reactions of  nu * kf * integral of (fr - br / Keq) dt
-
-        which is linear in kf, so non-negative least squares solves it. The integral
-        form is far less noisy than finite differences.
-
-        Radicals sit in a quasi-steady state: their concentrations are tiny but the
-        rates through them are not. Each species' equation is therefore weighted by
-        how much flows through it, estimated from the previous pass; the first pass
-        weights by concentration.
+        Fit forward rate constants to this experiment's own curves, knowing each
+        Keq (see fit_with_known_Keq_jointly, which this calls with this experiment
+        alone).
         """
-        logger = logging.getLogger(job_id).getChild("fit_rate_constants_with_known_Keq")
+        return fit_with_known_Keq_jointly([self], equilibrium_constants, job_id=job_id)
+
+    def known_Keq_system(
+        self, equilibrium_constants: np.ndarray, time_scale: float = 1.0
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """
+        This experiment's share of the fit in fit_with_known_Keq_jointly.
+
+        Returns the driving force (the integral of fr - br / Keq per reaction, at
+        each time), the change of each species since the start, the
+        concentrations and the stoichiometric coefficients, all over the fitting
+        window. When the experiment has radicals, the change, concentrations and
+        coefficients get one more column: the radicals' total. `time_scale`
+        converts this experiment's time units into the units shared by the joint
+        fit.
+        """
         assert self.time_array is not None, "Fitting needs the measured curves."
         all_times = np.asarray(self.time_array)
         start = Experiment.RATE_CONSTANT_EXTRACTION_START_POINT
@@ -842,7 +773,10 @@ class Experiment:
             concentrations[:, None, :] ** self.product_coefficient_array[None], axis=2
         )
         driving_force = cumulative_trapezoid(
-            forward - backward / equilibrium_constants, times, axis=0, initial=0
+            forward - backward / equilibrium_constants,
+            times * time_scale,
+            axis=0,
+            initial=0,
         )
         change = concentrations - concentrations[0]
         coefficients = self.coefficient_array
@@ -857,46 +791,7 @@ class Experiment:
             coefficients = np.hstack([coefficients, coefficients @ total])
             concentrations = np.hstack([concentrations, concentrations @ total])
             change = np.hstack([change, change @ total])
-
-        rate_constants = None
-        for _ in range(Experiment.KNOWN_KEQ_FIT_PASSES):
-            if rate_constants is None:
-                scale = np.abs(concentrations).max(axis=0)
-            else:
-                flow = np.abs(rate_constants * driving_force)[:, :, None] * np.abs(
-                    coefficients
-                )[None]
-                scale = flow.sum(axis=1).max(axis=0)
-            # A species that neither changes nor carries flow tells nothing;
-            # give it the largest scale so it cannot dominate.
-            scale = np.where(scale > 0, scale, scale.max() if scale.max() > 0 else 1.0)
-            weight = 1.0 / scale
-            design = np.stack(
-                [
-                    (
-                        coefficients[r][None, :]
-                        * driving_force[:, r][:, None]
-                        * weight
-                    ).ravel()
-                    for r in range(self.number_of_reactions)
-                ],
-                axis=1,
-            )
-            norms = np.linalg.norm(design, axis=0)
-            norms[norms == 0] = 1.0
-            solution, _ = nnls(design / norms, (change * weight).ravel())
-            rate_constants = solution / norms
-
-        self.reactant_rate_constants = rate_constants
-        self.product_rate_constants = rate_constants / equilibrium_constants
-        self.theoretical_Keq_array = equilibrium_constants
-        logger.info(
-            f"			forward rate constants: {self.reactant_rate_constants}\n"
-            f"           backward rate constants: {self.product_rate_constants}"
-        )
-        return np.column_stack(
-            [self.reactant_rate_constants, self.product_rate_constants]
-        )
+        return driving_force, change, concentrations, coefficients
 
     def get_mass_action_imbalance(
         self, emKeq: np.ndarray, slice_of_concentrations: np.ndarray
@@ -982,3 +877,246 @@ class Experiment:
             self.time_array = self.time_array[:cutoff]
             self.reaction_profile = self.reaction_profile[:cutoff]
         return cutoff
+
+
+def plateau_equilibrium_constants(
+    models: list["Experiment"], job_id: str = "unknown job"
+) -> np.ndarray:
+    """
+    Each reaction's Keq, read off the plateau of every experiment's curves.
+
+    With several experiments, the Keq of a reaction is the geometric mean over the
+    experiments where it is a positive, finite number: Keq depends only on the
+    temperature, so one value must serve every starting mix.
+    """
+    values = np.array([model.find_experimental_Keq_array(job_id) for model in models])
+    usable = np.isfinite(values) & (values > 0)
+    logs = np.where(usable, np.log(np.where(usable, values, 1.0)), 0.0)
+    counts = usable.sum(axis=0)
+    mean = np.exp(logs.sum(axis=0) / np.maximum(counts, 1))
+    return np.where(counts > 0, mean, values[0])
+
+
+def fit_from_plateau_jointly(
+    models: list["Experiment"], job_id: str = "unknown job"
+) -> np.ndarray:
+    """
+    Fit one set of rate constants to the curves of several experiments.
+
+    The experiments share a mechanism and a temperature but start from different
+    mixes. Each Keq comes from the plateaus (plateau_equilibrium_constants); the
+    forward rate constants solve the summed normal equations of every experiment,
+    with a matrix-based approach. Every model gets the same rate constants.
+
+    Returns a (number_of_reactions, 2) array of forward and backward rate constants.
+    Raises HANDY.NegativeCoefficientException if any of them come out negative.
+    """
+    logger = logging.getLogger(job_id).getChild("get_matrix_rate_solution")
+    number_of_reactions = models[0].number_of_reactions
+    emKeq = plateau_equilibrium_constants(models, job_id)
+    systems = [model.mass_action_system(emKeq, job_id) for model in models]
+    M = sum(system[0] for system in systems)
+    X = sum(system[1] for system in systems)
+    # logger.info("M: \n" + str(M))
+    # calculate the eigenvalues and eigenvectors
+    if np.all(np.transpose(M) == M):
+        logger.info("			We just confirmed that M is symmetric.")
+        e_values, e_vectors = np.linalg.eigh(M)
+    else:
+        logger.info(
+            "			Uh Oh, M doesn't seem to be symmetric, do we have a problem?"
+        )
+        e_values, e_vectors = np.linalg.eig(M)
+
+    # logger.info("\nEigenvectors\n" + str(e_vectors)
+    # 	+ "\nEigenvalues\n"  + str(e_values))
+
+    # check if eigenvectors are singular
+    # if not then we should be able to check if they are correct
+    if np.linalg.det(e_vectors) == 0:
+        logger.info("			P is singular, (determinant = 0)")
+    else:
+        temp = e_vectors * np.transpose(e_vectors)
+
+        logger.info(
+            "			We check that P-1AP = Eigenvalues"
+            + "\n"
+            + str(np.diag(np.linalg.inv(e_vectors) * M * e_vectors))
+            + "\n"
+            + "Check e_vectors*transpose(e_vectors) = I (the identity matrix)"
+            + "\n"
+            + str(temp)
+        )
+
+    # calculate the inverse of the M matrix
+    M_inverse = np.zeros((number_of_reactions, number_of_reactions), dtype=float)
+    masked_e_values = ma.masked_less(
+        e_values, Experiment.EIGENVALUE_TOLERANCE
+    )  # mask any values less than our tolerance parameter
+
+    # logger.info("Eval shape: " + str(e_values.shape)
+    # 	+ "\n Evals: " + HANDY.np_repr(e_values)
+    # 	+ "\n Masked eval shape: " + str(masked_e_values.shape)
+    # 	+ "\n Masked evals: " + HANDY.np_repr(masked_e_values))
+    for a in range(number_of_reactions):
+        for b in range(number_of_reactions):
+            M_inverse[a, b] = np.sum(
+                e_vectors[a, :] * e_vectors[b, :] / masked_e_values
+            )
+
+    M_inverse = np.nan_to_num(M_inverse)
+    # print out the forward rate constants
+    f_guess = np.asarray(M_inverse @ X)
+    b_guess = f_guess / emKeq[:, np.newaxis]
+    for model in models:
+        model.reactant_rate_constants = np.nan_to_num(f_guess.flatten())
+        model.product_rate_constants = np.nan_to_num(b_guess.flatten())
+
+    logger.info(
+        f"			reactant rate constants: {f_guess.flatten()}\n"
+        f"           product rate constants: {b_guess.flatten()}"
+    )
+    rate_constant_array = np.concatenate((f_guess, b_guess), axis=1)
+    # now we check for negative rate constants
+    check = np.all(np.less(rate_constant_array, 0.0), axis=1)
+    if np.any(check):
+        sys.stdout.flush()
+        raise HANDY.NegativeCoefficientException(check)
+
+    return rate_constant_array
+
+
+def fit_with_known_Keq_jointly(
+    models: list["Experiment"],
+    equilibrium_constants: np.ndarray,
+    time_scales: Optional[list[float]] = None,
+    job_id: str = "unknown job",
+) -> np.ndarray:
+    """
+    Fit forward rate constants to the measured curves of several experiments,
+    knowing each Keq.
+
+    This is the fit for puzzles with published kinetics. Thermochemistry is
+    public knowledge, so each proposed reaction's Keq comes from real data, and
+    only one rate constant per reaction is unknown. The curves then obey
+
+        C(t) - C(0) = sum over reactions of  nu * kf * integral of (fr - br / Keq) dt
+
+    which is linear in kf, so non-negative least squares solves it. The integral
+    form is far less noisy than finite differences.
+
+    Radicals sit in a quasi-steady state: their concentrations are tiny but the
+    rates through them are not. Each species' equation is therefore weighted by
+    how much flows through it, estimated from the previous pass; the first pass
+    weights by concentration.
+
+    The experiments share a mechanism and a temperature but may start from
+    different mixes; the equations of all of them are solved together. Each may
+    count time in its own units: `time_scales` gives, per experiment, how many
+    shared units one of its own is (by default 1). Each model gets the fitted
+    constants converted into its own time units.
+
+    Returns a (number_of_reactions, 2) array of forward and backward rate
+    constants, in the shared time units.
+    """
+    logger = logging.getLogger(job_id).getChild("fit_rate_constants_with_known_Keq")
+    if time_scales is None:
+        time_scales = [1.0] * len(models)
+    systems = [
+        model.known_Keq_system(equilibrium_constants, scale)
+        for model, scale in zip(models, time_scales)
+    ]
+    number_of_reactions = models[0].number_of_reactions
+
+    def species_scale(
+        rate_constants: Optional[np.ndarray],
+        driving_force: np.ndarray,
+        concentrations: np.ndarray,
+        coefficient_array: np.ndarray,
+    ) -> np.ndarray:
+        """How much moves through each species of one experiment: by
+        concentration at first, then by the flow these rate constants imply."""
+        if rate_constants is None:
+            scale = np.abs(concentrations).max(axis=0)
+        else:
+            flow = (
+                np.abs(rate_constants * driving_force)[:, :, None]
+                * np.abs(coefficient_array)[None]
+            )
+            scale = flow.sum(axis=1).max(axis=0)
+        # A species that neither changes nor carries flow tells nothing;
+        # give it the largest scale so it cannot dominate.
+        return np.where(scale > 0, scale, scale.max() if scale.max() > 0 else 1.0)
+
+    def misfit(rate_constants: np.ndarray) -> float:
+        """The misfit over every experiment, under the weights these rate
+        constants imply."""
+        return sum(
+            weighted_misfit(
+                rate_constants,
+                driving_force,
+                change,
+                coefficient_array,
+                species_scale(
+                    rate_constants, driving_force, concentrations, coefficient_array
+                ),
+            )
+            for driving_force, change, concentrations, coefficient_array in systems
+        )
+
+    rate_constants: Optional[np.ndarray] = None
+    passes = []
+    for _ in range(Experiment.KNOWN_KEQ_FIT_PASSES):
+        designs, targets = [], []
+        for driving_force, change, concentrations, coefficient_array in systems:
+            weight = 1.0 / species_scale(
+                rate_constants, driving_force, concentrations, coefficient_array
+            )
+            designs.append(
+                np.stack(
+                    [
+                        (
+                            coefficient_array[r][None, :]
+                            * driving_force[:, r][:, None]
+                            * weight
+                        ).ravel()
+                        for r in range(number_of_reactions)
+                    ],
+                    axis=1,
+                )
+            )
+            targets.append((change * weight).ravel())
+        design = np.concatenate(designs)
+        norms = np.linalg.norm(design, axis=0)
+        norms[norms == 0] = 1.0
+        solution, _ = nnls(design / norms, np.concatenate(targets))
+        rate_constants = solution / norms
+        passes.append(rate_constants)
+
+    # The passes need not settle: on a radical chain they can swing between two
+    # fits. Keep the pass that fits best under the weights it implies.
+    rate_constants = min(passes, key=misfit)
+    for model, scale in zip(models, time_scales):
+        model.reactant_rate_constants = rate_constants * scale
+        model.product_rate_constants = rate_constants * scale / equilibrium_constants
+        model.theoretical_Keq_array = equilibrium_constants
+    logger.info(
+        f"			forward rate constants: {rate_constants}\n"
+        f"           backward rate constants: {rate_constants / equilibrium_constants}"
+    )
+    return np.column_stack([rate_constants, rate_constants / equilibrium_constants])
+
+
+def weighted_misfit(
+    rate_constants: np.ndarray,
+    driving_force: np.ndarray,
+    change: np.ndarray,
+    coefficients: np.ndarray,
+    scale: np.ndarray,
+) -> float:
+    """
+    How far the curves these forward rate constants predict are from the measured
+    change, each species divided by its scale (see fit_with_known_Keq_jointly).
+    """
+    predicted = (driving_force * rate_constants) @ coefficients
+    return float(np.sum(((predicted - change) / scale) ** 2))

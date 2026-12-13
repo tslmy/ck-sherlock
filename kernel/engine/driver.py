@@ -250,25 +250,71 @@ def run_proposed_experiment(
     With `kinetics` (the puzzle's published kinetics), each proposed reaction's
     Keq comes from real thermochemistry and only the forward rates are fitted.
     """
-    logger = logging.getLogger(job_id).getChild("run_proposed_experiment")
+    return run_proposed_experiments(
+        job_id, [condition], solution, [data], diag=diag, kinetics=kinetics
+    )[0]
 
-    proposed_model = experiment_class.Experiment(
-        solution,
-        condition.reaction_temperature,
-        input_time=data[0],
-        rxn_profile=data[1:].T,
-        stiff=kinetics is not None,
-    )
+
+def run_proposed_experiments(
+    job_id: str,
+    conditions: list[condition_class.Condition],
+    solution: solution_class.solution,
+    datasets: list[np.ndarray],
+    diag=False,
+    kinetics: Optional[kinetics_module.Kinetics] = None,
+    seconds_per_time_unit: Optional[list[Optional[float]]] = None,
+) -> list[Optional[np.ndarray]]:
+    """
+    Fit the player's mechanism to several runs at once, then simulate each run.
+
+    The runs share a temperature but start from different mixes: `conditions[i]`
+    made the true curves `datasets[i]`. One set of rate constants must explain
+    every run, so a mechanism that only fits one mix scores badly on the others.
+
+    With published kinetics, each run counts time in its own units;
+    `seconds_per_time_unit` says how long each run's unit is, so the fit works in
+    seconds. Returns the player's curves per run, or a list of None if their
+    mechanism could not be fitted.
+    """
+    logger = logging.getLogger(job_id).getChild("run_proposed_experiment")
+    models = [
+        experiment_class.Experiment(
+            solution,
+            condition.reaction_temperature,
+            input_time=data[0],
+            rxn_profile=data[1:].T,
+            stiff=kinetics is not None,
+        )
+        for condition, data in zip(conditions, datasets)
+    ]
+    if len(models) > 1:
+        logger.info("            Fitting one set of rate constants to %i runs.", len(models))
     if kinetics is not None:
-        proposed_model.fit_rate_constants_with_known_Keq(
-            kinetics.equilibrium_constants(
-                proposed_model.coefficient_array, proposed_model.temp
-            ),
+        experiment_class.fit_with_known_Keq_jointly(
+            models,
+            kinetics.equilibrium_constants(models[0].coefficient_array, models[0].temp),
+            time_scales=[
+                unit or 1.0 for unit in (seconds_per_time_unit or [None] * len(models))
+            ],
             job_id=job_id,
         )
-    elif not fit_from_plateau(job_id, proposed_model):
-        return None
+    elif not fit_from_plateau(job_id, models):
+        return [None] * len(models)
+    return [
+        simulate_proposed_model(job_id, model, condition, solution, diag=diag)
+        for model, condition in zip(models, conditions)
+    ]
 
+
+def simulate_proposed_model(
+    job_id: str,
+    proposed_model: experiment_class.Experiment,
+    condition: condition_class.Condition,
+    solution: solution_class.solution,
+    diag=False,
+) -> np.ndarray:
+    """Simulate a fitted proposed model from the starting mix of `condition`."""
+    logger = logging.getLogger(job_id).getChild("run_proposed_experiment")
     # find the reaction rate
     proposed_model.find_reaction_rate_function()
 
@@ -311,16 +357,17 @@ def run_proposed_experiment(
 
 
 def fit_from_plateau(
-    job_id: str, proposed_model: experiment_class.Experiment
+    job_id: str, models: list[experiment_class.Experiment]
 ) -> bool:
     """
-    Fit the proposed model's rate constants, taking each Keq from the plateau of
-    the true curves. Drops one unstable reaction if needed; False if that fails.
+    Fit the proposed models' shared rate constants, taking each Keq from the
+    plateaus of the true curves. Drops one unstable reaction if needed; False if
+    that fails. The models are one mechanism in different runs.
     """
     logger = logging.getLogger(job_id).getChild("run_proposed_experiment")
     try:
         # try to find the rate constants
-        rate_constants = proposed_model.get_matrix_rate_solution(job_id=job_id)
+        rate_constants = experiment_class.fit_from_plateau_jointly(models, job_id)
         logger.debug("Rate Constants: %s", rate_constants)
     # try to handle bad rate constants
     except HANDY.NegativeCoefficientException as u_error:
@@ -338,7 +385,7 @@ def fit_from_plateau(
         # if only one reaction is 'bad' then try to remove it and solve again
         elif bad_rxn.size == 1:
             # Removing the only proposed reaction would leave nothing to simulate.
-            if proposed_model.number_of_reactions == 1:
+            if models[0].number_of_reactions == 1:
                 logger.info(
                     "An issue has been detected. Your only reaction is unstable.\n"
                     " Cannot proceed with user reaction, input new reaction."
@@ -351,10 +398,13 @@ def fit_from_plateau(
                 + " is unstable. \n Trying to correct simulation by removing reaction."
             )
             try:
-                proposed_model.remove_rxn(bad_rxn[0])
+                for model in models:
+                    model.remove_rxn(bad_rxn[0])
 
                 # try to find the rate constants again
-                rate_constants = proposed_model.get_matrix_rate_solution(job_id=job_id)
+                rate_constants = experiment_class.fit_from_plateau_jointly(
+                    models, job_id
+                )
 
             # if we fail again then crash
             except HANDY.NegativeCoefficientException:

@@ -33,7 +33,7 @@ export function tourSteps (tutorial) {
       },
       {
         element: '#plotButton',
-        popover: { title: 'Test your steps', description: 'Plot runs the true mechanism and yours with the amounts and temperatures you set, and scores how closely yours follows.' }
+        popover: { title: 'Test your steps', description: 'Plot fits your steps to every experiment you ran and scores how closely they follow the true curves in each; with no experiments yet, it uses the mix you set. One set of rate constants has to explain every run at a temperature.' }
       },
       results
     ]

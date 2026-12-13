@@ -26,3 +26,27 @@ export function summarizeMatches (result) {
   }
   return line
 }
+
+/** The index of the run with the lowest score, or 0 if the result has no runs. */
+export function worstRun (result) {
+  const runs = result.runs || []
+  return runs.reduce((worst, run, i) => (run.score < runs[worst].score ? i : worst), 0)
+}
+
+/**
+ * The result with run `index`'s curves and species matches at the top level,
+ * where the charts and the summary read them. The score stays the overall one.
+ */
+export function showRun (result, index) {
+  const { time, time_unit: timeUnit, true: truth, user, species_scores: matches } = result.runs[index]
+  return { ...result, time, time_unit: timeUnit, true: truth, user, species_scores: matches }
+}
+
+/** One line on how a score over several runs was made, or null for one run. */
+export function describeRuns (result, shown) {
+  const runs = result.runs || []
+  if (runs.length < 2) return null
+  const run = runs[shown]
+  const which = shown === worstRun(result) ? ', your worst' : ''
+  return `Your score is the mean over ${runs.length} runs, one set of rate constants for all runs at each temperature. The charts show ${run.label} (${run.score.toFixed(1)}%${which}).`
+}
