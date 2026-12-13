@@ -65,6 +65,8 @@ def test_simulate_returns_drawable_series():
     assert len(result["true"]) == len(result["user"]) == 5
     assert all(len(row) == n for row in result["true"] + result["user"])
     assert result["score"] > 99.0
+    assert len(result["species_scores"]) == 5
+    assert all(m > 99.0 for m in result["species_scores"] if m is not None)
     # Plain lists of floats, so the result can cross into JavaScript as JSON.
     json.dumps(result)
 
@@ -96,3 +98,13 @@ def test_score_counts_a_trace_species_as_much_as_a_major_one():
     user = np.array([time, [1.0, 1.0, 1.0], [0.0, 0.0, 0.0]])
     assert score_user_answer(true, user) == 50.0
     assert score_user_answer(true, true) == 100.0
+
+
+def test_species_match_names_the_species_that_is_off():
+    from game.simulate import species_match
+
+    time = [0.0, 1.0, 2.0]
+    true = np.array([time, [1.0, 1.0, 1.0], [0.5, 0.5, 0.5], [0.0, 0.0, 0.0]])
+    user = np.array([time, [1.0, 1.0, 1.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
+    # Exact, entirely missing, and absent from the true run.
+    assert species_match(true, user) == [100.0, 0.0, None]
