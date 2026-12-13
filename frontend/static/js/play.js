@@ -1,12 +1,13 @@
 import { reverseDict, checkBalance, checkOverallBalance } from './shared.js'
 import { drawIndividual, drawCombined, drawRuns, runColor } from './charts.js'
-import { describeRun } from './bench.js'
+import { describeRun, scoringRuns } from './bench.js'
 import { loadRuns, saveRuns } from './bench-store.js'
 import { describeFolds } from './fold.js'
 import { readNumber } from './numbers.js'
 import { initHints, stepsOf } from './hints.js'
 import { nextPuzzle, PASS_MARK, recordScore } from './progress.js'
-import { summarizeMatches } from './results.js'
+import { showRun, summarizeMatches, worstRun } from './results.js'
+import { runPicker } from './run-picker.js'
 import { extraSteps, recordStars, showsInCurves, starCard, starText, toStep } from './stars.js'
 import { startTour, startTourOnFirstVisit } from './tour.js'
 /* global $, Sortable, cheet, Worker */
@@ -87,9 +88,18 @@ worker.onmessage = (event) => {
   }
 }
 
-const finishJob = (jobID, result) => {
+const finishJob = (jobID, full) => {
+  // The charts show one run at a time; the worst first.
+  const result = full.runs ? showRun(full, worstRun(full)) : full
   results[jobID] = result
   const pane = $(`#${jobID}`)
+  const $picker = runPicker(pane, full, (shown) => {
+    results[jobID] = shown
+    pane.find('.match-summary').text(summarizeMatches(shown) ?? '')
+    pane.find('div.view_individual, div.view_combined').empty().removeData('drawn')
+    updateAllTabViews()
+  })
+  if ($picker) pane.find('.runs-summary').after($picker)
   pane.find('.card-footer').text(`Completed at ${new Date().toLocaleString()}`)
   if (!result.user) {
     pane.prepend('<div class="alert alert-warning">Your mechanism could not be simulated. Only the true curves are shown; see Messages for details.</div>')
@@ -297,6 +307,8 @@ const failRun = (run, message) => {
 const drawBench = (finished) => {
   const runs = benchRuns.filter((run) => run.shown && run.result)
   $('#bench').toggleClass('d-none', benchRuns.length === 0)
+  const scored = scoringRuns(benchRuns).length
+  $('#plotScope').text(scored ? `Plot will fit your steps to all ${scored} finished run${scored > 1 ? 's' : ''} and score each.` : '')
   // A run that has just finished draws itself in, unless Skip is pressed.
   const $skip = $('#skipReplay').addClass('d-none').off('click')
   const folds = drawRuns(document.getElementById('runCharts'), runs, {
@@ -331,6 +343,7 @@ const plot = function () {
 
   $('#result_panels').append(`
     <div class="tab-pane" id="${jobID}" role="tabpanel">
+      <p class="runs-summary view_individual view_combined mb-2"></p>
       <p class="match-summary view_individual view_combined"></p>
       <p class="chart-key view_individual view_combined"><span class="swatch"></span>true mechanism <span class="swatch dashed ms-3"></span>yours</p>
       <div class="view_individual"></div>
@@ -350,7 +363,8 @@ const plot = function () {
   worker.postMessage({
     type: 'run',
     id: jobID,
-    request: JSON.stringify({ jobID, reactions, temperature, conditions }),
+    // With runs on the bench, the plot scores against all of them instead of this mix.
+    request: JSON.stringify({ jobID, reactions, temperature, conditions, runs: scoringRuns(benchRuns) }),
     puzzle: JSON.stringify(puzzleData)
   })
 }

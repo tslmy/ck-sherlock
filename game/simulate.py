@@ -1,4 +1,5 @@
 import logging
+from dataclasses import dataclass
 
 import numpy as np
 from numpy._typing import NDArray
@@ -12,7 +13,7 @@ from kernel.data import (
     solution_class,
 )
 from kernel.engine import align
-from kernel.engine.driver import run_proposed_experiment, run_true_experiment
+from kernel.engine.driver import run_proposed_experiments, run_true_experiment
 
 
 def species_match(true_data: np.ndarray, user_data: np.ndarray) -> list[float | None]:
@@ -176,28 +177,11 @@ def species_in_order(puzzle_definition: dict) -> list[str]:
     )
 
 
-def run_experiments(
-    data: dict,
-    puzzle_definition: dict,
-    temperature: float,
-    diag: bool = False,
-    report: dict | None = None,
-) -> tuple[np.ndarray, np.ndarray | None, float]:
-    """
-    Run the true mechanism and the player's proposed mechanism.
-
-    Returns the true data, the player's data (None if their model failed) and the
-    score. Each data array has time in row 0 and one row per species after it.
-    If `report` is a dict, it receives "seconds_per_time_unit" (None unless the
-    puzzle has published kinetics).
-    """
+def make_solution(data: dict, puzzle_definition: dict) -> solution_class.solution:
+    """Build the player's proposed mechanism from the reactions on the page."""
     logger = logging.getLogger(data["jobID"]).getChild("run_experiments")
-    this_puzzle, this_condition, puzzle_kinetics = prepare_experiment(
-        data, puzzle_definition, temperature
-    )
     species_list = species_in_order(puzzle_definition)
     num_mol = len(species_list)
-    #    (3) Instance of the Solution class:
     coefficient_array_proposed = []
     for each_rxn_proposed in data["reactions"]:
         coefficient_line_proposed = [0] * num_mol
@@ -247,32 +231,134 @@ def run_experiments(
         puzzle_definition["energy_dict"],
     )
     logger.info("    (3) Solution Instance successfully created.")
-    # Finally, drive the engine with these data:
-    logger.info("    (4) Simulating...")
+    return this_solution
 
-    logger.info("         (a) True Model first:")
 
-    logger.info("             simulating...")
-    true_data: np.ndarray = run_true_experiment(
-        data["jobID"], this_puzzle, this_condition, diag=diag, report=report
-    )
-    logger.info("         (b) User Model then:")
+@dataclass
+class RunOutcome:
+    """One run scored: the true curves, the player's (None if their model failed)."""
 
-    logger.info("             simulating...")
-    # if we are simulating the true_model then solution argument is none
-    user_data: np.ndarray | None = run_proposed_experiment(
-        data["jobID"],
-        this_condition,
-        this_solution,
-        true_data,
+    true_data: np.ndarray
+    user_data: np.ndarray | None
+    score: float
+    # How many seconds one time unit stands for; None without published kinetics.
+    seconds_per_time_unit: float | None
+
+
+def run_experiments_together(
+    data: dict, puzzle_definition: dict, runs: list[dict], diag: bool = False
+) -> list[RunOutcome]:
+    """
+    Run the true mechanism in every run, then fit the player's mechanism to all
+    of them at once and score it on each.
+
+    Each run is {temperature, conditions}, as a plot request has them. Rate
+    constants depend on the temperature only, so the runs at one temperature share
+    one set of fitted rate constants: a mechanism that only explains one starting
+    mix scores badly on the others.
+    """
+    logger = logging.getLogger(data["jobID"]).getChild("run_experiments")
+    this_solution = make_solution(data, puzzle_definition)
+    conditions, true_runs, units = [], [], []
+    puzzle_kinetics = None
+    for number, run in enumerate(runs, start=1):
+        if len(runs) > 1:
+            logger.info("    Run %i of %i:", number, len(runs))
+        this_puzzle, this_condition, puzzle_kinetics = prepare_experiment(
+            {**data, "conditions": run["conditions"]},
+            puzzle_definition,
+            run["temperature"],
+        )
+        logger.info("    (4) Simulating...")
+        logger.info("         (a) True Model first:")
+        logger.info("             simulating...")
+        report: dict = {}
+        true_runs.append(
+            run_true_experiment(
+                data["jobID"], this_puzzle, this_condition, diag=diag, report=report
+            )
+        )
+        conditions.append(this_condition)
+        units.append(report.get("seconds_per_time_unit"))
+
+    user_runs: list[np.ndarray | None] = [None] * len(runs)
+    by_temperature: dict[float, list[int]] = {}
+    for index, condition in enumerate(conditions):
+        by_temperature.setdefault(condition.reaction_temperature, []).append(index)
+    for temperature, indices in by_temperature.items():
+        logger.info("         (b) User Model then, at %g K:", temperature)
+        logger.info("             simulating...")
+        fitted = run_proposed_experiments(
+            data["jobID"],
+            [conditions[i] for i in indices],
+            this_solution,
+            [true_runs[i] for i in indices],
+            diag=diag,
+            kinetics=puzzle_kinetics,
+            seconds_per_time_unit=[units[i] for i in indices],
+        )
+        for i, user_data in zip(indices, fitted, strict=True):
+            user_runs[i] = user_data
+        if fitted[0] is None:
+            logger.error("             The model you proposed failed.")
+
+    return [
+        RunOutcome(
+            true_data,
+            user_data,
+            score_user_answer(true_data, user_data) if user_data is not None else 0.0,
+            unit,
+        )
+        for true_data, user_data, unit in zip(true_runs, user_runs, units, strict=True)
+    ]
+
+
+def run_experiments(
+    data: dict,
+    puzzle_definition: dict,
+    temperature: float,
+    diag: bool = False,
+    report: dict | None = None,
+) -> tuple[np.ndarray, np.ndarray | None, float]:
+    """
+    Run the true mechanism and the player's proposed mechanism.
+
+    Returns the true data, the player's data (None if their model failed) and the
+    score. Each data array has time in row 0 and one row per species after it.
+    If `report` is a dict, it receives "seconds_per_time_unit" (None unless the
+    puzzle has published kinetics).
+    """
+    (outcome,) = run_experiments_together(
+        data,
+        puzzle_definition,
+        [{"temperature": temperature, "conditions": data["conditions"]}],
         diag=diag,
-        kinetics=puzzle_kinetics,
     )
-    if user_data is None:
-        logger.error("             The model you proposed failed.")
+    if report is not None:
+        report["seconds_per_time_unit"] = outcome.seconds_per_time_unit
+    return outcome.true_data, outcome.user_data, outcome.score
 
-    score = score_user_answer(true_data, user_data) if user_data is not None else 0.0
-    return true_data, user_data, score
+
+def drawable(outcome: RunOutcome, job_id: str, max_points: int) -> dict:
+    """One scored run as plain data that a browser can draw (see simulate())."""
+    true_data, user_data = outcome.true_data, outcome.user_data
+    matches = species_match(true_data, user_data) if user_data is not None else None
+    if user_data is not None:
+        # Put both runs on the player's time axis, as the plots always did.
+        true_data = align.make_same_length(job_id, true_data, user_data)
+    stride = max(1, true_data.shape[1] // max_points)
+    true_sampled = true_data[:, ::stride]
+    unit = outcome.seconds_per_time_unit
+    return {
+        # In seconds for a puzzle with published kinetics, else in time units.
+        "time": (true_sampled[0] * (unit or 1.0)).tolist(),
+        "time_unit": "s" if unit else None,
+        "true": true_sampled[1:].tolist(),
+        "user": user_data[:, ::stride][1:].tolist() if user_data is not None else None,
+        "score": float(outcome.score),
+        # Per species, in the order of "species"; None where the true curve is zero.
+        "species_scores": matches,
+    }
 
 
 def simulate(
@@ -284,32 +370,35 @@ def simulate(
     Run a plot request and return plain data that a browser can draw.
 
     `data` is the request the play page builds (jobID, reactions, temperature,
-    conditions). The result holds the species names in index order, one shared time
-    axis (in seconds when `time_unit` is "s"), the true and the player's
-    concentrations per species (the player's are None if their model failed), the
-    score in percent and each species' match in percent.
+    conditions). It may also hold "runs", a list of {label, temperature,
+    conditions}: then the player's mechanism is fitted to all of them at once and
+    scored on each, instead of on the one mix of temperature and conditions.
+
+    The result holds the species names in index order and "runs": per run, its
+    label, the time axis (in seconds when `time_unit` is "s"), the true and the
+    player's concentrations per species (the player's are None if their model
+    failed), the score in percent and each species' match in percent. "score" is
+    the mean of the runs' scores. The worst run's time, time_unit, true, user and
+    species_scores are also given at the top level.
     """
-    report: dict = {}
-    true_data, user_data, score = run_experiments(
-        data, puzzle_definition, data["temperature"], report=report
-    )
-    seconds_per_time_unit = report.get("seconds_per_time_unit")
-    matches = species_match(true_data, user_data) if user_data is not None else None
-    if user_data is not None:
-        # Put both runs on the player's time axis, as the plots always did.
-        true_data = align.make_same_length(data["jobID"], true_data, user_data)
-    stride = max(1, true_data.shape[1] // max_points)
-    true_sampled = true_data[:, ::stride]
+    runs = data.get("runs") or [
+        {
+            "label": None,
+            "temperature": data["temperature"],
+            "conditions": data["conditions"],
+        }
+    ]
+    outcomes = run_experiments_together(data, puzzle_definition, runs)
+    drawn = [
+        {"label": run.get("label"), **drawable(outcome, data["jobID"], max_points)}
+        for run, outcome in zip(runs, outcomes, strict=True)
+    ]
+    worst = min(drawn, key=lambda run: run["score"])
     return {
         "species": species_in_order(puzzle_definition),
-        # In seconds for a puzzle with published kinetics, else in time units.
-        "time": (true_sampled[0] * (seconds_per_time_unit or 1.0)).tolist(),
-        "time_unit": "s" if seconds_per_time_unit else None,
-        "true": true_sampled[1:].tolist(),
-        "user": user_data[:, ::stride][1:].tolist() if user_data is not None else None,
-        "score": float(score),
-        # Per species, in the order of "species"; None where the true curve is zero.
-        "species_scores": matches,
+        **{key: value for key, value in worst.items() if key != "label"},
+        "score": float(np.mean([run["score"] for run in drawn])),
+        "runs": drawn,
     }
 
 
