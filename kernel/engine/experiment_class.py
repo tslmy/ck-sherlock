@@ -123,6 +123,14 @@ class Experiment:
         )
         # Seconds per time unit; set when the published kinetics are used.
         self.time_unit: Optional[float] = None
+        # Steps the lit gas lamp drives. The player's model gets these from the
+        # driver, for the light-driven steps the player named.
+        self.light: Optional[KINETICS.Light] = (
+            self.kinetics.light if self.kinetics is not None else None
+        )
+        # For the player's model of a puzzle with published kinetics: how [M]
+        # scales each step's rate (see KINETICS.third_body_factors), or None.
+        self.rate_factors = None
         # A stiff experiment has radicals at tiny concentrations, as a puzzle with
         # published kinetics does. The player's model of such a puzzle passes
         # stiff=True, since it has no kinetics of its own.
@@ -254,6 +262,12 @@ class Experiment:
             Ea_scaling_factor,
         )
 
+    def light_change(self, conc: np.ndarray):
+        """d[species]/dt from the lit lamp alone, in this experiment's time units."""
+        if self.light is None:
+            return 0.0
+        return self.light.rate_of_change(conc, self.time_unit or 1.0)
+
     def find_rate_constant(self):
         """
         Calculates the rate constants for each reaction; using the species energy, the activated energy.
@@ -304,7 +318,10 @@ class Experiment:
                 equilibrium_constants,
             )
             half_time = KINETICS.half_reaction_time(
-                per_second, self.coefficient_array, self.reaction_profile[0]
+                per_second,
+                self.coefficient_array,
+                self.reaction_profile[0],
+                light=self.light,
             )
             self.time_unit = half_time / Experiment.KINETICS_HALF_TIME
         self.rate_channels = self.kinetics.channels(
@@ -344,6 +361,8 @@ class Experiment:
             product_rates = self.product_rate_constants * np.prod(
                 conc**self.product_coefficient_array, axis=1
             )
+            if self.rate_factors is not None:
+                return (reactant_rates - product_rates) * self.rate_factors(conc)
             return reactant_rates - product_rates
 
         self.reaction_rate_function = reaction_rate
@@ -400,7 +419,9 @@ class Experiment:
             # multiply across and sum downwards
             reaction_array = self.reaction_rate_function(conc)
             # This is the dY/dt, the change in concentration over time.
-            return np.dot(reaction_array, self.coefficient_array)
+            return np.dot(reaction_array, self.coefficient_array) + self.light_change(
+                conc
+            )
 
         self.slice_counter = 0
         self.time_slicee = None
@@ -746,17 +767,19 @@ class Experiment:
 
     def known_Keq_system(
         self, equilibrium_constants: np.ndarray, time_scale: float = 1.0
-    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray | float]:
         """
         This experiment's share of the fit in fit_with_known_Keq_jointly.
 
         Returns the driving force (the integral of fr - br / Keq per reaction, at
-        each time), the change of each species since the start, the
-        concentrations and the stoichiometric coefficients, all over the fitting
-        window. When the experiment has radicals, the change, concentrations and
-        coefficients get one more column: the radicals' total. `time_scale`
-        converts this experiment's time units into the units shared by the joint
-        fit.
+        each time, times any third-body factor), the change of each species since
+        the start, less what a lit lamp did, the concentrations, the
+        stoichiometric coefficients, and how much the lamp has moved through each
+        species (0 without a lamp), all over the fitting window. When the
+        experiment has radicals, every per-species array gets one more column:
+        the radicals' total. `time_scale` converts this experiment's time units
+        into the units shared by the joint fit; the lamp's part is in amounts, so
+        it needs none.
         """
         assert self.time_array is not None, "Fitting needs the measured curves."
         all_times = np.asarray(self.time_array)
@@ -772,13 +795,27 @@ class Experiment:
         backward = np.prod(
             concentrations[:, None, :] ** self.product_coefficient_array[None], axis=2
         )
+        imbalance = forward - backward / equilibrium_constants
+        if self.rate_factors is not None:
+            imbalance = imbalance * self.rate_factors(concentrations)
         driving_force = cumulative_trapezoid(
-            forward - backward / equilibrium_constants,
-            times * time_scale,
-            axis=0,
-            initial=0,
+            imbalance, times * time_scale, axis=0, initial=0
         )
+        # The lamp's steps run at a known rate, so only the rest needs fitting.
         change = concentrations - concentrations[0]
+        # How much has flowed through each species by each time from the lamp,
+        # for the weights.
+        light_flow = 0.0
+        if self.light is not None:
+            change = change - cumulative_trapezoid(
+                self.light_change(concentrations), times, axis=0, initial=0
+            )
+            light_flow = cumulative_trapezoid(
+                self.light.flow(concentrations, self.time_unit or 1.0),
+                times,
+                axis=0,
+                initial=0,
+            )
         coefficients = self.coefficient_array
         # Radicals: species that stay far below the reagents. A chain's fast
         # propagation steps keep their total constant, so the total isolates
@@ -791,7 +828,9 @@ class Experiment:
             coefficients = np.hstack([coefficients, coefficients @ total])
             concentrations = np.hstack([concentrations, concentrations @ total])
             change = np.hstack([change, change @ total])
-        return driving_force, change, concentrations, coefficients
+            if isinstance(light_flow, np.ndarray):
+                light_flow = np.hstack([light_flow, light_flow @ total])
+        return driving_force, change, concentrations, coefficients, light_flow
 
     def get_mass_action_imbalance(
         self, emKeq: np.ndarray, slice_of_concentrations: np.ndarray
@@ -1033,9 +1072,11 @@ def fit_with_known_Keq_jointly(
         driving_force: np.ndarray,
         concentrations: np.ndarray,
         coefficient_array: np.ndarray,
+        light_flow: np.ndarray | float,
     ) -> np.ndarray:
         """How much moves through each species of one experiment: by
-        concentration at first, then by the flow these rate constants imply."""
+        concentration at first, then by the flow these rate constants imply,
+        plus what the lamp moves."""
         if rate_constants is None:
             scale = np.abs(concentrations).max(axis=0)
         else:
@@ -1043,7 +1084,7 @@ def fit_with_known_Keq_jointly(
                 np.abs(rate_constants * driving_force)[:, :, None]
                 * np.abs(coefficient_array)[None]
             )
-            scale = flow.sum(axis=1).max(axis=0)
+            scale = (flow.sum(axis=1) + light_flow).max(axis=0)
         # A species that neither changes nor carries flow tells nothing;
         # give it the largest scale so it cannot dominate.
         return np.where(scale > 0, scale, scale.max() if scale.max() > 0 else 1.0)
@@ -1058,19 +1099,39 @@ def fit_with_known_Keq_jointly(
                 change,
                 coefficient_array,
                 species_scale(
-                    rate_constants, driving_force, concentrations, coefficient_array
+                    rate_constants,
+                    driving_force,
+                    concentrations,
+                    coefficient_array,
+                    light_flow,
                 ),
             )
-            for driving_force, change, concentrations, coefficient_array in systems
+            for (
+                driving_force,
+                change,
+                concentrations,
+                coefficient_array,
+                light_flow,
+            ) in systems
         )
 
     rate_constants: Optional[np.ndarray] = None
     passes = []
     for _ in range(Experiment.KNOWN_KEQ_FIT_PASSES):
         designs, targets = [], []
-        for driving_force, change, concentrations, coefficient_array in systems:
+        for (
+            driving_force,
+            change,
+            concentrations,
+            coefficient_array,
+            light_flow,
+        ) in systems:
             weight = 1.0 / species_scale(
-                rate_constants, driving_force, concentrations, coefficient_array
+                rate_constants,
+                driving_force,
+                concentrations,
+                coefficient_array,
+                light_flow,
             )
             designs.append(
                 np.stack(

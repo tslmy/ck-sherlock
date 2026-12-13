@@ -3,6 +3,15 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script>
+      // The gas lamp is the theme (see static/js/lamp.js). Set it before the page
+      // is drawn, so a dark page doesn't flash white.
+      try {
+        var lamp = localStorage.getItem('ck-sherlock-lamp')
+      } catch (e) {}
+      var lit = lamp ? lamp === 'lit' : !matchMedia('(prefers-color-scheme: dark)').matches
+      document.documentElement.setAttribute('data-bs-theme', lit ? 'light' : 'dark')
+    </script>
     <title>{% block title %}{% endblock %} | CKWatson</title>
     <link
       rel="stylesheet"
@@ -50,9 +59,14 @@
               <a class="nav-link{% if page == 'index' %} active{% endif %}" href="./">Puzzles</a>
             </li>
           </ul>
-          <div class="nav-item ms-md-auto">
+          <div class="nav-item ms-md-auto me-lg-3 my-2 my-lg-0">
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="lampSwitch" aria-pressed="true" title="The gas lamp over the bench: the page's light and dark look">
+              Gas lamp <span class="lamp-state">lit</span>
+            </button>
+          </div>
+          <div class="nav-item">
             <a class="nav-link" href="https://github.com/ckwatson/ckwatson">
-              <img src="static/github.svg" alt="CKWatson on GitHub" width="24" height="24" />
+              <img src="static/github.svg" class="github-mark" alt="CKWatson on GitHub" width="24" height="24" />
             </a>
           </div>
         </div>
@@ -66,6 +80,7 @@
     ></script>
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@{{ versions.sortablejs }}/Sortable.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/cheet.js@{{ versions.cheet }}/cheet.min.js"></script>
+    <script type="module" src="static/js/lamp.js"></script>
     {% block scripts %}{% endblock %}
   </body>
 </html>

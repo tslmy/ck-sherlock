@@ -243,15 +243,28 @@ def run_proposed_experiment(
     data: np.ndarray,
     diag=False,
     kinetics: Optional[kinetics_module.Kinetics] = None,
+    seconds_per_time_unit: Optional[float] = None,
+    puzzle_coefficient_array: Optional[np.ndarray] = None,
 ) -> Optional[np.ndarray]:
     """
     Fit the player's mechanism to the true curves in `data`, then simulate it.
 
     With `kinetics` (the puzzle's published kinetics), each proposed reaction's
     Keq comes from real thermochemistry and only the forward rates are fitted.
+    If the lamp is lit, a light-driven step the player named runs at the lamp's
+    known rate; `seconds_per_time_unit` is the true run's time unit. A step that
+    is a true step takes on its published third bodies, from
+    `puzzle_coefficient_array`.
     """
     return run_proposed_experiments(
-        job_id, [condition], solution, [data], diag=diag, kinetics=kinetics
+        job_id,
+        [condition],
+        solution,
+        [data],
+        diag=diag,
+        kinetics=kinetics,
+        seconds_per_time_unit=[seconds_per_time_unit],
+        puzzle_coefficient_array=puzzle_coefficient_array,
     )[0]
 
 
@@ -263,6 +276,8 @@ def run_proposed_experiments(
     diag=False,
     kinetics: Optional[kinetics_module.Kinetics] = None,
     seconds_per_time_unit: Optional[list[Optional[float]]] = None,
+    puzzle_coefficient_array: Optional[np.ndarray] = None,
+    run_kinetics: Optional[list[Optional[kinetics_module.Kinetics]]] = None,
 ) -> list[Optional[np.ndarray]]:
     """
     Fit the player's mechanism to several runs at once, then simulate each run.
@@ -273,8 +288,11 @@ def run_proposed_experiments(
 
     With published kinetics, each run counts time in its own units;
     `seconds_per_time_unit` says how long each run's unit is, so the fit works in
-    seconds. Returns the player's curves per run, or a list of None if their
-    mechanism could not be fitted.
+    seconds. A step that is a true step takes on its published third bodies, from
+    `puzzle_coefficient_array`. `run_kinetics[i]`, if given, is run i's own
+    kinetics: when its lamp was lit, a light-driven step the player named runs at
+    the lamp's known rate in that run. Returns the player's curves per run, or a
+    list of None if their mechanism could not be fitted.
     """
     logger = logging.getLogger(job_id).getChild("run_proposed_experiment")
     models = [
@@ -287,15 +305,26 @@ def run_proposed_experiments(
         )
         for condition, data in zip(conditions, datasets)
     ]
+    units = seconds_per_time_unit or [None] * len(models)
+    for index, model in enumerate(models):
+        if kinetics is not None and puzzle_coefficient_array is not None:
+            model.rate_factors = kinetics_module.third_body_factors(
+                kinetics,
+                puzzle_coefficient_array,
+                model.coefficient_array,
+                model.temp,
+            )
+        this_kinetics = run_kinetics[index] if run_kinetics is not None else kinetics
+        if this_kinetics is not None and this_kinetics.light is not None:
+            model.light = this_kinetics.light.matching(model.coefficient_array)
+            model.time_unit = units[index]
     if len(models) > 1:
         logger.info("            Fitting one set of rate constants to %i runs.", len(models))
     if kinetics is not None:
         experiment_class.fit_with_known_Keq_jointly(
             models,
             kinetics.equilibrium_constants(models[0].coefficient_array, models[0].temp),
-            time_scales=[
-                unit or 1.0 for unit in (seconds_per_time_unit or [None] * len(models))
-            ],
+            time_scales=[unit or 1.0 for unit in units],
             job_id=job_id,
         )
     elif not fit_from_plateau(job_id, models):
