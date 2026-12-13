@@ -91,10 +91,15 @@
         <tbody id="runTbody"></tbody>
       </table>
     </div>
-    <div class="form-check form-switch mb-3">
+    <div class="form-check form-switch">
       <input class="form-check-input" type="checkbox" role="switch" id="logTimeSwitch" />
       <label class="form-check-label" for="logTimeSwitch">Log time axis, to see fast and slow runs together</label>
     </div>
+    <div class="form-check form-switch mb-3">
+      <input class="form-check-input" type="checkbox" role="switch" id="foldSwitch" />
+      <label class="form-check-label" for="foldSwitch">Fold quiet stretches, where no curve moves</label>
+    </div>
+    <p class="small text-secondary" id="foldNote" aria-live="polite"></p>
     <div id="runCharts"></div>
   </div>
   <div class="pt-5" id="results">
