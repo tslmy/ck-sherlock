@@ -102,7 +102,7 @@ const plot = function () {
   const temperature = read($('#reactionTemperature')[0], 'The reaction temperature')
   const conditions = $.makeArray(
     $('#conditionTbody > tr.reactant').map(function () {
-      const name = $('td.species', this).text().trim()
+      const name = $('td.species', this).attr('data-species')
       return {
         name,
         amount: read($('td>input.amount', this)[0], `The concentration of ${name}`),
@@ -196,15 +196,23 @@ const initializePuzzle = (data) => {
     emptyElementaryReaction.find('select').append(`<option value="${escapeHtml(key)}">${escapeHtml(key)}</option>`)
   }
   addElementaryReaction()
-  for (const key of Object.keys(data.coefficient_dict)) {
+  if (data.overall) $('#overall').text(`Overall: ${data.overall}`)
+  // Starting species first, so players see what goes into the mix.
+  const species = Object.keys(data.coefficient_dict)
+  const ordered = species.filter((key) => data.reagents.includes(key))
+    .concat(species.filter((key) => !data.reagents.includes(key)))
+  for (const key of ordered) {
     const name = escapeHtml(key)
-    const row = data.reagents.includes(key)
-      ? `<tr class="reactant"><td class="species" draggable="true">${name}</td><td><input class="amount form-control form-control-sm" type="number" value="1" min="0" aria-label="Concentration of ${name}"></td><td><input class="temperature form-control form-control-sm" type="number" value="273.15" min="0" aria-label="Temperature of ${name}"></td></tr>`
-      : `<tr class="nonReactant"><td class="species" draggable="true">${name}</td><td></td><td></td></tr>`
+    const isReagent = data.reagents.includes(key)
+    const badge = isReagent ? ' <span class="badge text-bg-primary fw-normal">start</span>' : ''
+    const cell = `<td class="species" draggable="true" data-species="${name}">${name}${badge}</td>`
+    const row = isReagent
+      ? `<tr class="reactant">${cell}<td><input class="amount form-control form-control-sm" type="number" value="1" min="0" aria-label="Concentration of ${name}"></td><td><input class="temperature form-control form-control-sm" type="number" value="273.15" min="0" aria-label="Temperature of ${name}"></td></tr>`
+      : `<tr class="nonReactant">${cell}<td></td><td></td></tr>`
     $('#conditionTbody').append(row)
   }
   $('#conditionTbody>tr>td.species').on('dragstart', function (evt) {
-    evt.originalEvent.dataTransfer.setData('species', $(this).text().trim())
+    evt.originalEvent.dataTransfer.setData('species', $(this).attr('data-species'))
   })
 }
 
