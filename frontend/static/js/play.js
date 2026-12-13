@@ -1,6 +1,6 @@
 import { reverseDict, checkBalance, checkOverallBalance } from './shared.js'
 import { drawIndividual, drawCombined, drawRuns, runColor } from './charts.js'
-import { describeRun, scoringRuns } from './bench.js'
+import { describeRun, matchingRun, scoringRuns } from './bench.js'
 import { loadRuns, saveRuns } from './bench-store.js'
 import { describeFolds } from './fold.js'
 import { readNumber } from './numbers.js'
@@ -189,11 +189,11 @@ const failJob = (jobID, message) => {
  * or half-typed one ("1e") is pointed out here instead of failing deep inside the
  * simulator. Returns null after showing the errors.
  */
-const readMix = () => {
+const readMix = ({ quiet = false } = {}) => {
   const errors = []
   const read = (input, label) => {
     const { value, error } = readNumber(input, label)
-    $(input).toggleClass('is-invalid', Boolean(error))
+    if (!quiet) $(input).toggleClass('is-invalid', Boolean(error))
     if (error) errors.push(error)
     return value
   }
@@ -207,14 +207,26 @@ const readMix = () => {
       return condition
     })
   )
-  $('#inputErrors').text(errors.join(' ')).toggleClass('d-none', errors.length === 0)
+  if (!quiet) $('#inputErrors').text(errors.join(' ')).toggleClass('d-none', errors.length === 0)
   return errors.length ? null : { temperature, conditions }
+}
+
+/**
+ * The run experiment button stays off while the mix is one already on the bench:
+ * the same mix gives the same curves, whatever steps are proposed.
+ */
+const updateRunButton = () => {
+  const mix = readMix({ quiet: true })
+  const same = mix && matchingRun(benchRuns, mix)
+  $('#runExperimentButton').prop('disabled', Boolean(same))
+    .text(same ? `Same as ${same.label}` : 'Run experiment')
+    .attr('title', same ? `This mix is already on the bench as ${same.label}; its curves are in Experiments.` : null)
 }
 
 /** Run the true mechanism alone with this mix, and add it to the experiments. */
 const runExperiment = () => {
   const mix = readMix()
-  if (!mix) return
+  if (!mix || matchingRun(benchRuns, mix)) return
   const run = addRun({ number: runCount + 1, shown: true, mix, result: null })
   saveBench()
   document.getElementById('bench').scrollIntoView({ behavior: 'smooth' })
@@ -266,9 +278,11 @@ const addRun = ({ number, shown, mix, result }) => {
     $row.remove()
     saveBench()
     drawBench()
+    updateRunButton()
   })
   $('#runTbody').append($row)
   $('#bench').removeClass('d-none')
+  updateRunButton()
   return run
 }
 
@@ -290,6 +304,7 @@ const clearBench = () => {
   $('#runTbody').empty()
   saveBench()
   drawBench()
+  updateRunButton()
 }
 
 const finishRun = (run, result) => {
@@ -493,6 +508,7 @@ $(async () => {
   $('#addElementaryReaction').on('click', addElementaryReaction)
   $('#plotButton').on('click', plot)
   $('#runExperimentButton').on('click', runExperiment)
+  $(document).on('input', '#conditionTbody input, #reactionTemperature', updateRunButton)
   // A log axis already shows fast and slow stretches together, so the two
   // switches take turns.
   $('#logTimeSwitch').on('change', function () {

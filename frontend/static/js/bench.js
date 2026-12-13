@@ -44,3 +44,22 @@ export function scoringRuns (runs) {
   return runs.filter((run) => run.result && run.mix)
     .map(({ label, mix }) => ({ label, temperature: mix.temperature, conditions: mix.conditions }))
 }
+
+/**
+ * A mix as one string, so equal mixes compare equal: the reaction temperature,
+ * the lamp if the mix says, and each species put in with its amount and the
+ * temperature it starts at. A species at 0 is the same as one left out.
+ */
+const mixKey = ({ temperature, conditions, lamp }) => JSON.stringify([
+  temperature,
+  lamp ?? null,
+  conditions.filter(({ amount }) => amount > 0)
+    .map(({ name, amount, temperature }) => [name, amount, temperature ?? null])
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+])
+
+/** The run already on the bench with this very mix, or null. Its curves would be the same. */
+export function matchingRun (runs, mix) {
+  const key = mixKey(mix)
+  return runs.find((run) => run.mix && mixKey(run.mix) === key) ?? null
+}

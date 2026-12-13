@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { describeRun, runTables, scoringRuns } from '../static/js/bench.js'
+import { describeRun, matchingRun, runTables, scoringRuns } from '../static/js/bench.js'
 
 test('a run is described by what went in and how hot', () => {
   const conditions = [
@@ -41,3 +41,38 @@ test('a plot scores against the finished runs only', () => {
   ])
   assert.deepEqual(scoringRuns([]), [])
 })
+
+test('a mix already on the bench is found, whatever order its species are in', () => {
+  const mix = {
+    temperature: 600,
+    conditions: [{ name: 'H2', amount: 1, temperature: 300 }, { name: 'Br2', amount: 1, temperature: 300 }]
+  }
+  const runs = [
+    { label: 'Run 1', mix: { ...mix, temperature: 500 } },
+    { label: 'Run 2', mix }
+  ]
+  const same = {
+    temperature: 600,
+    conditions: [{ name: 'Br2', amount: 1, temperature: 300 }, { name: 'HBr', amount: 0 }, { name: 'H2', amount: 1, temperature: 300 }]
+  }
+  assert.equal(matchingRun(runs, same).label, 'Run 2')
+})
+
+test('a mix that differs in any number is a new run', () => {
+  const conditions = [{ name: 'Br2', amount: 1, temperature: 300 }, { name: 'HBr', amount: 0 }]
+  const runs = [{ label: 'Run 1', mix: { temperature: 600, conditions } }]
+  const changed = (i, change) => conditions.map((c, j) => (i === j ? { ...c, ...change } : c))
+  assert.equal(matchingRun(runs, { temperature: 650, conditions }), null)
+  assert.equal(matchingRun(runs, { temperature: 600, conditions: changed(0, { amount: 2 }) }), null)
+  assert.equal(matchingRun(runs, { temperature: 600, conditions: changed(0, { temperature: 350 }) }), null)
+  assert.equal(matchingRun(runs, { temperature: 600, conditions: changed(1, { amount: 0.5 }) }), null)
+  assert.equal(matchingRun([], { temperature: 600, conditions }), null)
+})
+
+test('the lamp is part of the mix when the mix has one', () => {
+  const conditions = [{ name: 'Br2', amount: 1 }]
+  const runs = [{ label: 'Run 1', mix: { temperature: 600, conditions, lamp: true } }]
+  assert.equal(matchingRun(runs, { temperature: 600, conditions, lamp: false }), null)
+  assert.equal(matchingRun(runs, { temperature: 600, conditions, lamp: true }).label, 'Run 1')
+})
+
