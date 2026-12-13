@@ -49,13 +49,14 @@ function line (label, color, dashed) {
 
 /**
  * One small chart per species: true (solid) against the player's (dashed),
- * worst match first, with each species' match in its title.
+ * worst match first, with each species' match in its title. With `scored`
+ * false (the sandbox), species keep the puzzle's order and titles give no match.
  */
-export function drawIndividual (container, result) {
+export function drawIndividual (container, result, { scored = true } = {}) {
   const grid = document.createElement('div')
   grid.className = 'chart-grid'
   container.appendChild(grid)
-  const ordered = result.user ? speciesByMatch(result) : result.species.map((name, index) => ({ name, index, match: null }))
+  const ordered = result.user && scored ? speciesByMatch(result) : result.species.map((name, index) => ({ name, index, match: null }))
   ordered.forEach(({ name, index: i, match }) => {
     const cell = document.createElement('div')
     grid.appendChild(cell)

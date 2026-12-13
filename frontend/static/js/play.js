@@ -345,7 +345,7 @@ const updateAllTabViews = () => {
     if (result && currentViewType !== 'info' && $pane.hasClass('active') && !$view.data('drawn')) {
       $view.data('drawn', true)
       const draw = currentViewType === 'individual' ? drawIndividual : drawCombined
-      draw($view.get(0), result)
+      draw($view.get(0), result, { scored: !sandbox })
     }
   })
 }
