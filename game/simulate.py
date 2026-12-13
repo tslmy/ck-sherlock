@@ -313,6 +313,47 @@ def simulate(
     }
 
 
+def sample_indices(length: int, max_points: int) -> np.ndarray:
+    """
+    Pick at most about `max_points` indices out of `length`, keeping both ends.
+
+    Half are evenly spaced and half are spaced evenly in log time, so a chart with a
+    log time axis still sees the first moments of the run.
+    """
+    if length <= max_points:
+        return np.arange(length)
+    half = max(2, max_points // 2)
+    even = np.linspace(0, length - 1, half)
+    early = np.geomspace(1, length - 1, half)
+    return np.unique(np.concatenate([[0], even, early]).astype(int))
+
+
+def experiment(data: dict, puzzle_definition: dict, max_points: int = 1000) -> dict:
+    """
+    Run one bench experiment: the true mechanism only, with no score.
+
+    `data` has jobID, temperature and conditions, as for simulate(). The result
+    holds the species names in index order, the time axis (in seconds when
+    `time_unit` is "s", so runs at different temperatures can share one axis) and
+    the true concentrations per species.
+    """
+    this_puzzle, this_condition, _ = prepare_experiment(
+        data, puzzle_definition, data["temperature"]
+    )
+    report: dict = {}
+    true_data = run_true_experiment(
+        data["jobID"], this_puzzle, this_condition, report=report
+    )
+    seconds_per_time_unit = report.get("seconds_per_time_unit")
+    sampled = true_data[:, sample_indices(true_data.shape[1], max_points)]
+    return {
+        "species": species_in_order(puzzle_definition),
+        "time": (sampled[0] * (seconds_per_time_unit or 1.0)).tolist(),
+        "time_unit": "s" if seconds_per_time_unit else None,
+        "true": sampled[1:].tolist(),
+    }
+
+
 def make_reaction_mechanism_for_reagent(
     is_each_involved: list[bool],
     job_id: str,
