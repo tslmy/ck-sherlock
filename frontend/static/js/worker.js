@@ -47,6 +47,9 @@ self.onmessage = async (event) => {
     )
     self.postMessage({ type: 'result', id, result })
   } catch (error) {
-    self.postMessage({ type: 'error', id, message: error.message })
+    // A Python error's message is its whole traceback, which the log already
+    // shows; the alert only needs the last line, such as "ValueError: ...".
+    const lines = String(error.message).trim().split('\n')
+    self.postMessage({ type: 'error', id, message: lines[lines.length - 1] })
   }
 }
