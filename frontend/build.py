@@ -32,6 +32,30 @@ def puzzle_names() -> list[str]:
     return sorted(p.stem for p in (ROOT / "puzzles").glob("*.json"))
 
 
+DIFFICULTIES = ("Starter", "Medium", "Hard")
+
+
+def puzzle_catalog() -> list[dict]:
+    """Each puzzle's name, difficulty, overall reaction and size, easiest first."""
+    catalog = []
+    for name in puzzle_names():
+        puzzle = json.loads((ROOT / "puzzles" / f"{name}.json").read_text())
+        if puzzle.get("difficulty") not in DIFFICULTIES:
+            raise ValueError(f"{name}: difficulty must be one of {DIFFICULTIES}")
+        catalog.append(
+            {
+                "name": name,
+                "difficulty": puzzle["difficulty"],
+                "overall": puzzle["overall"],
+                "species": len(puzzle["coefficient_dict"]),
+                "steps": len(puzzle["coefficient_array"]),
+            }
+        )
+    return sorted(
+        catalog, key=lambda p: (DIFFICULTIES.index(p["difficulty"]), p["name"])
+    )
+
+
 def render_pages(out: Path) -> None:
     env = Environment(
         loader=FileSystemLoader(FRONTEND / "templates"),
@@ -40,7 +64,7 @@ def render_pages(out: Path) -> None:
     )
     for page in ("index", "play"):
         html = env.get_template(f"{page}.html").render(
-            page=page, versions=VERSIONS, puzzle_names=puzzle_names()
+            page=page, versions=VERSIONS, catalog=puzzle_catalog()
         )
         (out / f"{page}.html").write_text(html)
 

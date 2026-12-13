@@ -1,4 +1,6 @@
 {
+    "difficulty": "Hard",
+    "overall": "CH4 + Cl2 → ClCH3 + HCl, and on to Cl4C",
     "coefficient_dict": {
         "Cl2CH": 8,
         "CH3": 4,
