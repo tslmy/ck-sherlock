@@ -7,7 +7,7 @@ import { readNumber } from './numbers.js'
 import { initHints, stepsOf } from './hints.js'
 import { nextPuzzle, PASS_MARK, recordScore } from './progress.js'
 import { showRun, summarizeMatches, worstRun } from './results.js'
-import { runPicker } from './run-picker.js'
+import { chartBox, clearCharts, runPicker } from './run-picker.js'
 import { extraSteps, recordStars, showsInCurves, starCard, starText, toStep } from './stars.js'
 import { startTour, startTourOnFirstVisit } from './tour.js'
 /* global $, Sortable, cheet, Worker */
@@ -96,7 +96,7 @@ const finishJob = (jobID, full) => {
   const $picker = runPicker(pane, full, (shown) => {
     results[jobID] = shown
     pane.find('.match-summary').text(summarizeMatches(shown) ?? '')
-    pane.find('div.view_individual, div.view_combined').empty().removeData('drawn')
+    clearCharts(pane)
     updateAllTabViews()
   })
   if ($picker) pane.find('.runs-summary').after($picker)
@@ -341,8 +341,8 @@ const plot = function () {
       <p class="runs-summary view_individual view_combined mb-2"></p>
       <p class="match-summary view_individual view_combined"></p>
       <p class="chart-key view_individual view_combined"><span class="swatch"></span>true mechanism <span class="swatch dashed ms-3"></span>yours</p>
-      <div class="view_individual"></div>
-      <div class="view_combined"></div>
+      <div class="charts view_individual"></div>
+      <div class="charts view_combined"></div>
       <pre class="view_info job-log"></pre>
       <div class="card-footer small text-secondary"></div>
     </div>
@@ -447,7 +447,7 @@ const updateAllTabViews = () => {
     const $pane = $(this)
     $pane.find('.view_individual, .view_combined, .view_info').hide()
     $pane.find(`.view_${currentViewType}`).show()
-    const $view = $pane.find(`div.view_${currentViewType}`)
+    const $view = chartBox($pane, currentViewType)
     const result = results[this.id]
     // uPlot needs a visible container to measure, so draw into the active tab only.
     if (result && currentViewType !== 'info' && $pane.hasClass('active') && !$view.data('drawn')) {

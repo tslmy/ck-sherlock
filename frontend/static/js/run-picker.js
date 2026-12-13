@@ -2,6 +2,17 @@
 import { describeRuns, showRun, worstRun } from './results.js'
 /* global $ */
 
+// The boxes the charts are drawn into. Other parts of a result pane, the run
+// picker among them, also show in the chart views, so they carry the views'
+// classes too; only these boxes are cleared and drawn into.
+const CHARTS = 'div.charts'
+
+/** The box in `$pane` that holds the charts of `view` ('individual' or 'combined'). */
+export const chartBox = ($pane, view) => $pane.find(`${CHARTS}.view_${view}`)
+
+/** Empty `$pane`'s chart boxes, so they draw again the next time they show. */
+export const clearCharts = ($pane) => $pane.find(CHARTS).empty().removeData('drawn')
+
 /**
  * A row of buttons, one per run with its score, for the result pane `$pane`.
  * `result` is the whole plot result; `onPick(shown)` gets the result with the
