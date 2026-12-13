@@ -1,3 +1,113 @@
+/*
+ * A Victorian lab on Baker Street: Bootstrap's own colour variables, set to
+ * parchment and ink, with brass for links and Caslon for headings. Bootstrap's
+ * dark mode (the lamp out, where the site has that switch) gets the bench at
+ * night instead.
+ */
+:root,
+[data-bs-theme="light"] {
+  --bs-body-bg: #f7f1e3;
+  --bs-body-bg-rgb: 247, 241, 227;
+  --bs-body-color: #2b2118;
+  --bs-body-color-rgb: 43, 33, 24;
+  --bs-secondary-color: rgba(43, 33, 24, 0.7);
+  --bs-tertiary-bg: #ede3cb;
+  --bs-tertiary-bg-rgb: 237, 227, 203;
+  --bs-secondary-bg: #e4d8bb;
+  --bs-border-color: #d3c4a2;
+  --bs-link-color: #7a4f10;
+  --bs-link-color-rgb: 122, 79, 16;
+  --bs-link-hover-color: #5a3a0b;
+  --bs-link-hover-color-rgb: 90, 58, 11;
+  --bs-heading-color: #1f3a33;
+}
+
+[data-bs-theme="dark"] {
+  --bs-body-bg: #0c1613;
+  --bs-body-bg-rgb: 12, 22, 19;
+  --bs-body-color: #e6eee9;
+  --bs-body-color-rgb: 230, 238, 233;
+  --bs-tertiary-bg: #13221e;
+  --bs-tertiary-bg-rgb: 19, 34, 30;
+  --bs-secondary-bg: #1a2d27;
+  --bs-border-color: #2c4038;
+  --bs-link-color: #d9a940;
+  --bs-link-color-rgb: 217, 169, 64;
+  --bs-link-hover-color: #ecc56d;
+  --bs-link-hover-color-rgb: 236, 197, 109;
+  --bs-heading-color: #e8d9a8;
+}
+
+h1, h2, h3, h4, .display-4, .navbar-brand, .modal-title, .card-title {
+  font-family: "Libre Caslon Text", Georgia, "Times New Roman", serif;
+}
+
+/* Buttons, ticks and badges in bottle green by day and brass at night. */
+:root,
+[data-bs-theme="light"] {
+  --ck-accent: #1f5c4f;
+  --ck-accent-rgb: 31, 92, 79;
+  --ck-accent-dark: #153f36;
+  --ck-on-accent: #f7f1e3;
+}
+
+[data-bs-theme="dark"] {
+  --ck-accent: #d9a940;
+  --ck-accent-rgb: 217, 169, 64;
+  --ck-accent-dark: #b88a26;
+  --ck-on-accent: #10201b;
+}
+
+:root,
+[data-bs-theme] {
+  --bs-primary: var(--ck-accent);
+  --bs-primary-rgb: var(--ck-accent-rgb);
+}
+
+.btn-primary {
+  --bs-btn-color: var(--ck-on-accent);
+  --bs-btn-bg: var(--ck-accent);
+  --bs-btn-border-color: var(--ck-accent);
+  --bs-btn-hover-color: var(--ck-on-accent);
+  --bs-btn-hover-bg: var(--ck-accent-dark);
+  --bs-btn-hover-border-color: var(--ck-accent-dark);
+  --bs-btn-active-color: var(--ck-on-accent);
+  --bs-btn-active-bg: var(--ck-accent-dark);
+  --bs-btn-active-border-color: var(--ck-accent-dark);
+  --bs-btn-disabled-color: var(--ck-on-accent);
+  --bs-btn-disabled-bg: var(--ck-accent);
+  --bs-btn-disabled-border-color: var(--ck-accent);
+}
+
+.btn-outline-primary {
+  --bs-btn-color: var(--ck-accent);
+  --bs-btn-border-color: var(--ck-accent);
+  --bs-btn-hover-color: var(--ck-on-accent);
+  --bs-btn-hover-bg: var(--ck-accent);
+  --bs-btn-hover-border-color: var(--ck-accent);
+  --bs-btn-active-color: var(--ck-on-accent);
+  --bs-btn-active-bg: var(--ck-accent-dark);
+  --bs-btn-active-border-color: var(--ck-accent-dark);
+}
+
+.form-check-input:checked {
+  background-color: var(--ck-accent);
+  border-color: var(--ck-accent);
+}
+
+.text-bg-primary {
+  color: var(--ck-on-accent) !important;
+}
+
+/* Tables and cards keep the page's paper instead of Bootstrap's white. */
+.table {
+  --bs-table-bg: transparent;
+}
+
+.card {
+  --bs-card-bg: var(--bs-tertiary-bg);
+}
+
 .puzzle-card {
   transition: transform 0.2s;
 }
@@ -10,7 +120,7 @@
   max-height: 60vh;
   overflow: auto;
   font-size: 0.8rem;
-  background: var(--bs-light);
+  background: var(--bs-tertiary-bg);
   padding: 1rem;
 }
 
