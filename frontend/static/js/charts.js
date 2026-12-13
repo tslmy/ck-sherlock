@@ -1,4 +1,4 @@
-/* global uPlot, devicePixelRatio, getComputedStyle */
+/* global uPlot, devicePixelRatio, getComputedStyle, matchMedia, requestAnimationFrame */
 import { speciesByMatch } from './results.js'
 import { runTables } from './bench.js'
 import { foldAxis, foldedTicks, quietStretches } from './fold.js'
@@ -133,14 +133,66 @@ function foldedAxisOptions (options, axis) {
   }
 }
 
+/** How long a new run takes to draw itself in, as a pen on a chart drum would. */
+const REPLAY_SECONDS = 4
+
+/**
+ * Draw series `series` of every plot in over REPLAY_SECONDS, left to right, one
+ * of its time points at a time. They sit closer where things change, so quiet
+ * stretches go by faster. Calls `onDone` at the end; returns a function that skips to the end,
+ * or null when the reader prefers reduced motion and nothing moves.
+ */
+function replay (plots, series, onDone) {
+  const full = plots.map((u) => u.data[series])
+  const length = full[0].length
+  // The new run's own time points, so it draws at its own pace on a shared axis.
+  const own = full[0].flatMap((value, i) => (value == null ? [] : [i]))
+  const show = (n) => plots.forEach((u, p) => {
+    const data = u.data.slice()
+    data[series] = full[p].map((value, i) => (i < n ? value : null))
+    // Keep the scales of the full data; uPlot then needs telling to redraw.
+    u.setData(data, false)
+    u.redraw()
+  })
+  let done = false
+  const finish = () => {
+    if (done) return
+    done = true
+    show(length)
+    onDone()
+  }
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return null
+  let start = null
+  const frame = (now) => {
+    if (done) return
+    // Redrawn since (a run added, hidden or a switch flipped): this replay is over.
+    if (!plots[0].root.isConnected) {
+      done = true
+      return
+    }
+    start ??= now
+    const progress = (now - start) / (REPLAY_SECONDS * 1000)
+    if (progress >= 1) return finish()
+    show(own[Math.floor(progress * own.length)] ?? length)
+    requestAnimationFrame(frame)
+  }
+  // uPlot sets its scales from the full data on its first draw; hiding the new
+  // run before that would leave it off the scales.
+  requestAnimationFrame(frame)
+  return finish
+}
+
 /**
  * Bench runs: one chart per species, one solid line per run, all on one time
  * axis. `runs` is a list of {label, color, result}; with `logTime` the time axis
  * is logarithmic. With `fold` (and a linear axis), stretches where no curve of
  * any species moves are squeezed into thin grey bands. Returns the folded
  * stretches as [start, end] in real time (none when not folding).
+ *
+ * With `replay`, the last run draws itself in: `onReplay` gets a function that
+ * skips to the end, and `onReplayDone` is called once it has drawn.
  */
-export function drawRuns (container, runs, { logTime = false, fold = false } = {}) {
+export function drawRuns (container, runs, { logTime = false, fold = false, replay: replayLast = false, onReplay = () => {}, onReplayDone = () => {} } = {}) {
   container.replaceChildren()
   if (!runs.length) return []
   const { species, time_unit: timeUnit } = runs[0].result
@@ -154,6 +206,7 @@ export function drawRuns (container, runs, { logTime = false, fold = false } = {
   const grid = document.createElement('div')
   grid.className = 'chart-grid'
   container.appendChild(grid)
+  const plots = []
   species.forEach((name, s) => {
     const cell = document.createElement('div')
     grid.appendChild(cell)
@@ -163,8 +216,10 @@ export function drawRuns (container, runs, { logTime = false, fold = false } = {
       .concat(runs.map(({ label, color }) => ({ ...line(label, color, false), spanGaps: true })))
     if (axis) foldedAxisOptions(options, axis)
     const data = [shownTime].concat(runs.map((run, r) => joined[1 + r * species.length + s]))
-    // eslint-disable-next-line new-cap, no-new
-    new uPlot(options, data, cell)
+    // eslint-disable-next-line new-cap
+    plots.push(new uPlot(options, data, cell))
   })
+  const skip = replayLast ? replay(plots, runs.length, onReplayDone) : null
+  if (skip) onReplay(skip)
   return stretches
 }
