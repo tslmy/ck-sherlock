@@ -10,20 +10,22 @@
       called a "Puzzle".
     </p>
     <hr class="my-4" />
-    <p>Select a Puzzle below to play with.</p>
+    <p>Pick a puzzle below. New here? Start with the one marked <b>Start here</b>.</p>
   </div>
   <div class="row">
-    {% for name in puzzle_names %}
-    <div class="col-md-4 mb-4">
-      <a href="play.html?puzzle={{ name | urlencode }}" class="text-decoration-none">
-        <div class="card puzzle-card">
-          <img
-            class="card-img-top"
-            alt=""
-            src="https://picsum.photos/seed/{{ name | urlencode }}/400/200"
-          />
+    {% set badge = {"Starter": "text-bg-success", "Medium": "text-bg-warning", "Hard": "text-bg-danger"} %}
+    {% for puzzle in catalog %}
+    <div class="col-md-6 col-lg-4 mb-4">
+      <a href="play.html?puzzle={{ puzzle.name | urlencode }}" class="text-decoration-none">
+        <div class="card puzzle-card h-100" data-puzzle="{{ puzzle.name }}">
           <div class="card-body">
-            <h3 class="card-title">{{ name }}</h3>
+            <p class="mb-2">
+              <span class="badge {{ badge[puzzle.difficulty] }}">{{ puzzle.difficulty }}</span>
+              {% if loop.first %}<span class="badge text-bg-primary">Start here</span>{% endif %}
+            </p>
+            <h3 class="card-title h4">{{ puzzle.name }}</h3>
+            <p class="card-text mb-1">{{ puzzle.overall }}</p>
+            <p class="card-text small text-secondary">{{ puzzle.species }} species, {{ puzzle.steps }} steps to find</p>
           </div>
         </div>
       </a>
