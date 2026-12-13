@@ -1,6 +1,7 @@
 import { reverseDict, checkBalance, checkOverallBalance } from './shared.js'
 import { drawIndividual, drawCombined } from './charts.js'
 import { readNumber } from './numbers.js'
+import { summarizeMatches } from './results.js'
 /* global $, Sortable, cheet, Worker */
 
 let puzzleData = null
@@ -69,6 +70,8 @@ const finishJob = (jobID, result) => {
   if (!result.user) {
     pane.prepend('<div class="alert alert-warning">Your mechanism could not be simulated. Only the true curves are shown; see Messages for details.</div>')
   }
+  const summary = summarizeMatches(result)
+  if (summary) pane.find('.match-summary').text(`Score ${result.score.toFixed(1)}%. ${summary}`)
   $(`#${jobID}_nav`).text(`Score: ${result.score.toFixed(1)}%`)
   pending[jobID].prop('disabled', false).text('Plot')
   delete pending[jobID]
@@ -122,6 +125,7 @@ const plot = function () {
 
   $('#result_panels').append(`
     <div class="tab-pane" id="${jobID}" role="tabpanel">
+      <p class="match-summary view_individual view_combined"></p>
       <p class="chart-key view_individual view_combined"><span class="swatch"></span>true mechanism <span class="swatch dashed ms-3"></span>yours</p>
       <div class="view_individual"></div>
       <div class="view_combined"></div>
