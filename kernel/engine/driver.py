@@ -60,6 +60,9 @@ def run_true_experiment(
     logger.info(
         "            Pre-equilibration finished -- now all reagents are under pre-equilibrium."
     )
+    for name, amount in getattr(condition, "added_concentrations", {}).items():
+        logger.info("            Adding %s of %s straight into the mix.", amount, name)
+        condition.molecule_concentrations[name] += amount
     # this temp array seems to be due to a change in the parameter specs for the experiment objects instantiation method
     # basically a quick hack that needs to be factorized/cleaned up
 

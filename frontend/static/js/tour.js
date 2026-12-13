@@ -10,7 +10,7 @@ const overview = {
 }
 const species = {
   element: '#condition',
-  popover: { title: 'The species', description: 'Species marked <b>start</b> go into the mix: you can change how much and how hot. The others can only form during the reaction.' }
+  popover: { title: 'The species', description: 'Species marked <b>start</b> go into the mix: you can change how much and how hot. You can also add some of any other species at the start.' }
 }
 const results = {
   element: '#results',
@@ -28,8 +28,12 @@ export function tourSteps (tutorial) {
         popover: { title: 'Your mechanism', description: 'Each row is one elementary step: up to two species react to give up to two species. A row turns green when it is balanced. Add a row for each step you suspect.' }
       },
       {
+        element: '#runExperimentButton',
+        popover: { title: 'Experiment first', description: 'Run experiment runs only the true mechanism with the mix you set. Change the amounts or the temperature and run again: every run joins the same charts, so you can see what each change does.' }
+      },
+      {
         element: '#plotButton',
-        popover: { title: 'Run the experiment', description: 'Plot runs the true mechanism and yours with the amounts and temperatures you set.' }
+        popover: { title: 'Test your steps', description: 'Plot runs the true mechanism and yours with the amounts and temperatures you set, and scores how closely yours follows.' }
       },
       results
     ]

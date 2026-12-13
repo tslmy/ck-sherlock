@@ -73,9 +73,13 @@ class Condition(json_base_class.Json_base):
         reagent_conc_list,
         molecule_conc_list,
         *args,
+        added_concentrations=None,
         **kw_args
     ):
         self.reaction_temperature = rxn_temp
+        # Species poured straight into the mix, without sitting in a canister of
+        # their own first, such as HBr added at the start.
+        self.added_concentrations = dict(added_concentrations or {})
         self.reagent_temperatures = dict(zip(reagents, reagent_temp_list))
         self.reagent_concentrations = dict(zip(reagents, reagent_conc_list))
         self.molecule_concentrations = dict(zip(species, molecule_conc_list))

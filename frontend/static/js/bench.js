@@ -1,0 +1,37 @@
+// The experiment bench, without a DOM, so it can be tested in Node: how a run is
+// described, and how several runs are lined up on one time axis.
+
+const amountText = (value) => String(Number(value.toPrecision(3)))
+
+/**
+ * One line for a run, such as "Br2 1, H2 1, HBr 0.5 at 600 K". Species put in at
+ * 0 are left out.
+ */
+export function describeRun (conditions, temperature) {
+  const mix = conditions.filter(({ amount }) => amount > 0)
+    .map(({ name, amount }) => `${name} ${amountText(amount)}`)
+  return `${mix.length ? mix.join(', ') : 'Nothing'} at ${Number(temperature.toFixed(2))} K`
+}
+
+/**
+ * Line up runs on one time axis: the table for uPlot.join, one per run, with time
+ * first and one row per species after it.
+ *
+ * A run that settled before the slowest one is held at its last value until the
+ * end, since its mix stays as it was. With `logTime`, time 0 is dropped, as a log
+ * axis cannot show it.
+ */
+export function runTables (results, { logTime = false } = {}) {
+  const end = Math.max(...results.map(({ time }) => time[time.length - 1]))
+  return results.map(({ time, true: rows }) => {
+    const keep = time.map((t, i) => i).filter((i) => !logTime || time[i] > 0)
+    const last = time.length - 1
+    const pad = time[last] < end
+    const table = [keep.map((i) => time[i]), ...rows.map((row) => keep.map((i) => row[i]))]
+    if (pad) {
+      table[0].push(end)
+      rows.forEach((row, s) => table[s + 1].push(row[last]))
+    }
+    return table
+  })
+}

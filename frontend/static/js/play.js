@@ -1,5 +1,6 @@
 import { reverseDict, checkBalance, checkOverallBalance } from './shared.js'
-import { drawIndividual, drawCombined } from './charts.js'
+import { drawIndividual, drawCombined, drawRuns, runColor } from './charts.js'
+import { describeRun } from './bench.js'
 import { readNumber } from './numbers.js'
 import { initHints } from './hints.js'
 import { nextPuzzle, PASS_MARK, recordScore } from './progress.js'
@@ -12,6 +13,8 @@ let puzzleName = null
 let currentViewType = 'individual'
 const results = {} // jobID -> simulation result
 const pending = {} // jobID -> button to re-enable
+const benchRuns = [] // bench experiments, in the order they were run
+let runCount = 0
 const SPINNER = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>'
 
 const emptyElementaryReaction = $(`
@@ -64,9 +67,13 @@ worker.onmessage = (event) => {
     panel.text(panel.text() + text)
     panel.scrollTop(panel.prop('scrollHeight'))
   } else if (type === 'result') {
-    finishJob(id, JSON.parse(result))
+    const run = benchRuns.find((r) => r.id === id)
+    if (run) finishRun(run, JSON.parse(result))
+    else finishJob(id, JSON.parse(result))
   } else if (type === 'error') {
-    failJob(id, message)
+    const run = benchRuns.find((r) => r.id === id)
+    if (run) failRun(run, message)
+    else failJob(id, message)
   }
 }
 
@@ -114,13 +121,13 @@ const failJob = (jobID, message) => {
   setView('info')
 }
 
-const plot = function () {
-  // Only checked reactions that are balanced.
-  const reactions = Array.from($('#elementaryReactionsTbody>tr.bg-success-subtle'))
-    .filter((row) => $(row).find('input[type="checkbox"]').prop('checked'))
-    .map((row) => Array.from($(row).find('td > select')).map((select) => select.value))
-  // Read every number field first, so a blank or half-typed one ("1e") is
-  // pointed out here instead of failing deep inside the simulator.
+/**
+ * Read the mix: the temperature, and how much of each species goes in (and how
+ * hot each starting species was). Every number field is read first, so a blank
+ * or half-typed one ("1e") is pointed out here instead of failing deep inside the
+ * simulator. Returns null after showing the errors.
+ */
+const readMix = () => {
   const errors = []
   const read = (input, label) => {
     const { value, error } = readNumber(input, label)
@@ -130,17 +137,86 @@ const plot = function () {
   }
   const temperature = read($('#reactionTemperature')[0], 'The reaction temperature')
   const conditions = $.makeArray(
-    $('#conditionTbody > tr.reactant').map(function () {
+    $('#conditionTbody > tr').map(function () {
       const name = $('td.species', this).attr('data-species')
-      return {
-        name,
-        amount: read($('td>input.amount', this)[0], `The concentration of ${name}`),
-        temperature: read($('td>input.temperature', this)[0], `The temperature of ${name}`)
-      }
+      const condition = { name, amount: read($('td>input.amount', this)[0], `The amount of ${name}`) }
+      const fridge = $('td>input.temperature', this)[0]
+      if (fridge) condition.temperature = read(fridge, `The temperature of ${name}`)
+      return condition
     })
   )
   $('#inputErrors').text(errors.join(' ')).toggleClass('d-none', errors.length === 0)
-  if (errors.length) return
+  return errors.length ? null : { temperature, conditions }
+}
+
+/** Run the true mechanism alone with this mix, and add it to the experiments. */
+const runExperiment = () => {
+  const mix = readMix()
+  if (!mix) return
+  runCount += 1
+  const run = {
+    id: `run-${crypto.randomUUID()}`,
+    label: `Run ${runCount}`,
+    color: runColor(runCount - 1),
+    shown: true,
+    result: null
+  }
+  benchRuns.push(run)
+  const $row = $(`<tr id="${run.id}">
+      <td><input type="checkbox" class="form-check-input" checked aria-label="Show ${run.label}"></td>
+      <td class="text-nowrap"><span class="run-swatch" style="border-color: ${run.color}"></span>${run.label}</td>
+      <td class="run-mix"></td>
+      <td><button type="button" class="btn-close" aria-label="Remove ${run.label}"></button></td>
+    </tr>`)
+  $row.find('.run-mix').text(describeRun(mix.conditions, mix.temperature)).append(`<span class="run-status text-secondary ms-2">${SPINNER}running…</span>`)
+  $row.find('input').on('change', function () {
+    run.shown = this.checked
+    drawBench()
+  })
+  $row.find('.btn-close').on('click', () => {
+    benchRuns.splice(benchRuns.indexOf(run), 1)
+    $row.remove()
+    drawBench()
+  })
+  $('#runTbody').append($row)
+  $('#bench').removeClass('d-none')
+  document.getElementById('bench').scrollIntoView({ behavior: 'smooth' })
+  worker.postMessage({
+    type: 'experiment',
+    id: run.id,
+    request: JSON.stringify({ jobID: run.id, ...mix }),
+    puzzle: JSON.stringify(puzzleData)
+  })
+}
+
+const finishRun = (run, result) => {
+  run.result = result
+  $(`#${run.id} .run-status`).remove()
+  drawBench()
+}
+
+const failRun = (run, message) => {
+  $(`#${run.id} .run-status`).removeClass('text-secondary').addClass('text-danger').text(`failed: ${message}`)
+}
+
+/** Redraw the experiments' charts with the runs that are finished and shown. */
+const drawBench = () => {
+  const runs = benchRuns.filter((run) => run.shown && run.result)
+  $('#bench').toggleClass('d-none', benchRuns.length === 0)
+  drawRuns(document.getElementById('runCharts'), runs, { logTime: $('#logTimeSwitch').prop('checked') })
+  if (!runs.length && benchRuns.some((run) => run.result)) {
+    $('#runCharts').append('<p class="text-secondary">Tick a run to see its curves.</p>')
+  }
+}
+
+const plot = function () {
+  // Only checked reactions that are balanced.
+  const reactions = Array.from($('#elementaryReactionsTbody>tr.bg-success-subtle'))
+    .filter((row) => $(row).find('input[type="checkbox"]').prop('checked'))
+    .map((row) => Array.from($(row).find('td > select')).map((select) => select.value))
+  const mix = readMix()
+  if (!mix) return
+  const { temperature, conditions } = mix
 
   // Element ids must not start with a digit.
   const jobID = `job-${crypto.randomUUID()}`
@@ -227,6 +303,8 @@ const initializePuzzle = (data) => {
   }
   addElementaryReaction()
   if (data.overall) $('#overall').text(`Overall: ${data.overall}`)
+  // With published kinetics an amount of 1 is a partial pressure of 1 bar.
+  if (data.kinetics) $('#amountHeader').text('Amount (bar)')
   // Starting species first, so players see what goes into the mix.
   const species = Object.keys(data.coefficient_dict)
   const ordered = species.filter((key) => data.reagents.includes(key))
@@ -236,9 +314,13 @@ const initializePuzzle = (data) => {
     const isReagent = data.reagents.includes(key)
     const badge = isReagent ? ' <span class="badge text-bg-primary fw-normal">start</span>' : ''
     const cell = `<td class="species" draggable="true" data-species="${name}">${name}${badge}</td>`
-    const row = isReagent
-      ? `<tr class="reactant">${cell}<td><input class="amount form-control form-control-sm" type="number" value="1" min="0" aria-label="Concentration of ${name}"></td><td><input class="temperature form-control form-control-sm" type="number" value="273.15" min="0" aria-label="Temperature of ${name}"></td></tr>`
-      : `<tr class="nonReactant">${cell}<td></td><td></td></tr>`
+    // Any species can go in; only starting species sit in a canister of their own
+    // first, so only they have a temperature.
+    const amount = `<td><input class="amount form-control form-control-sm" type="number" value="${isReagent ? 1 : 0}" min="0" aria-label="Amount of ${name}"></td>`
+    const fridge = isReagent
+      ? `<td><input class="temperature form-control form-control-sm" type="number" value="273.15" min="0" aria-label="Temperature of ${name}"></td>`
+      : '<td></td>'
+    const row = `<tr class="${isReagent ? 'reactant' : 'nonReactant'}">${cell}${amount}${fridge}</tr>`
     $('#conditionTbody').append(row)
   }
   $('#conditionTbody>tr>td.species').on('dragstart', function (evt) {
@@ -297,6 +379,8 @@ $(async () => {
   initializePuzzle(puzzleData)
   $('#addElementaryReaction').on('click', addElementaryReaction)
   $('#plotButton').on('click', plot)
+  $('#runExperimentButton').on('click', runExperiment)
+  $('#logTimeSwitch').on('change', drawBench)
   Sortable.create(document.getElementById('elementaryReactionsTbody'), sortableParams)
   Sortable.create(document.getElementById('conditionTbody'), sortableParams)
   Sortable.create(document.getElementById('result_nav'), sortableParams)

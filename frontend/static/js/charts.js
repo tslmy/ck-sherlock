@@ -1,5 +1,6 @@
 /* global uPlot */
 import { speciesByMatch } from './results.js'
+import { runTables } from './bench.js'
 // Draws simulation results with uPlot. The true mechanism is a solid line and the
 // player's is a dashed line in the same colour.
 
@@ -13,8 +14,17 @@ const PALETTE = [
 const OVERFLOW = '#8a8a8a'
 const TRUE_COLOR = PALETTE[0]
 const USER_COLOR = PALETTE[1]
+/** The colour of the nth bench run, counted from 0. */
+export const runColor = (n) => PALETTE[n % PALETTE.length]
 const HEIGHT = 260
 
+/** A tick label with three significant figures, so 2e-10 does not read as 0. */
+const tick = (value) => {
+  if (value == null) return ''
+  const rounded = Number(value.toPrecision(3))
+  const tiny = rounded !== 0 && Math.abs(rounded) < 1e-3
+  return tiny ? rounded.toExponential() : String(rounded)
+}
 const fmt = (value) => (value == null ? '–' : Number(value).toPrecision(4))
 
 function baseOptions (title, width, height, timeUnit) {
@@ -25,7 +35,8 @@ function baseOptions (title, width, height, timeUnit) {
     scales: { x: { time: false } },
     axes: [
       { label: timeUnit ? `time (${timeUnit})` : 'time', stroke: '#6c757d', grid: { stroke: '#eceff1', width: 1 } },
-      { label: 'concentration', stroke: '#6c757d', grid: { stroke: '#eceff1', width: 1 } }
+      // Radicals sit at 1e-9 or less, which uPlot's own tick labels round to 0.
+      { label: 'concentration', stroke: '#6c757d', grid: { stroke: '#eceff1', width: 1 }, size: 60, values: (u, splits) => splits.map(tick) }
     ],
     cursor: { drag: { x: true, y: false } },
     legend: { live: true }
@@ -77,4 +88,32 @@ export function drawCombined (container, result) {
   })
   // eslint-disable-next-line new-cap, no-new
   new uPlot(options, data, container)
+}
+
+/**
+ * Bench runs: one chart per species, one solid line per run, all on one time
+ * axis. `runs` is a list of {label, color, result}; with `logTime` the time axis
+ * is logarithmic.
+ */
+export function drawRuns (container, runs, { logTime = false } = {}) {
+  container.replaceChildren()
+  if (!runs.length) return
+  const { species, time_unit: timeUnit } = runs[0].result
+  // One table per run on a shared time axis, then merged by time with uPlot.join:
+  // run r's species s ends up at index 1 + r * species.length + s.
+  const joined = uPlot.join(runTables(runs.map(({ result }) => result), { logTime }))
+  const grid = document.createElement('div')
+  grid.className = 'chart-grid'
+  container.appendChild(grid)
+  species.forEach((name, s) => {
+    const cell = document.createElement('div')
+    grid.appendChild(cell)
+    const options = baseOptions(name, cell.clientWidth, HEIGHT, timeUnit)
+    if (logTime) options.scales.x.distr = 3
+    options.series = [{ label: 'time', value: (u, v) => fmt(v) }]
+      .concat(runs.map(({ label, color }) => ({ ...line(label, color, false), spanGaps: true })))
+    const data = [joined[0]].concat(runs.map((run, r) => joined[1 + r * species.length + s]))
+    // eslint-disable-next-line new-cap, no-new
+    new uPlot(options, data, cell)
+  })
 }
