@@ -1,0 +1,45 @@
+.puzzle-card .card-img-top {
+  width: 100%;
+  height: 200px;
+  object-fit: cover;
+}
+
+.puzzle-card {
+  transition: transform 0.2s;
+}
+
+.puzzle-card:hover {
+  transform: translateY(-5px);
+}
+
+.job-log {
+  max-height: 60vh;
+  overflow: auto;
+  font-size: 0.8rem;
+  background: var(--bs-light);
+  padding: 1rem;
+}
+
+.chart-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 1rem;
+}
+
+.chart-key {
+  font-size: 0.875rem;
+  color: var(--bs-secondary-color);
+}
+
+.chart-key .swatch {
+  display: inline-block;
+  width: 24px;
+  height: 0;
+  border-top: 2px solid currentColor;
+  vertical-align: middle;
+  margin-right: 0.25rem;
+}
+
+.chart-key .swatch.dashed {
+  border-top-style: dashed;
+}

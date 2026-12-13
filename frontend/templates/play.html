@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Play{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/uplot@{{ versions.uplot }}/dist/uPlot.min.css" />
+{% endblock %}
+{% block content %}
+<div class="container pt-4" id="controlPanel">
+  <h1>Puzzle: <span id="puzzleTitle"></span></h1>
+  <div class="alert alert-danger d-none" id="loadError" role="alert"></div>
+  <div class="pt-3 pb-2" id="instruction">
+    <p>Take a look at all the species available in this puzzle. Try coming up with as many elementary reactions as you can!</p>
+    <p>When you have composed at least one <a href="https://chem.libretexts.org/Bookshelves/Physical_and_Theoretical_Chemistry_Textbook_Maps/Supplemental_Modules_(Physical_and_Theoretical_Chemistry)/Kinetics/03%3A_Rate_Laws/3.02%3A_Reaction_Mechanisms/3.2.01%3A_Elementary_Reactions">elementary reaction</a> and all elementary reactions are balanced (indicated by a faint green background behind those rows), the "Plot" button will be available. Once you click it, we'll run the experiment in two ways: with the correct answer (that is, all elementary reactions) and with your answer. Then, we will plot the results: the correct answer will be shown in solid curves, while your answer will be shown in dashed curves. You can then compare the two and see how well you did.</p>
+    <p>The experiments are conducted as if several species has been sitting in their own canister or beaker and then put together. For these "starting species", you can specify the starting concentrations and temperatures of some species. You can also tweak the "ambient" temperature of the reaction.</p>
+    <p>Since some species spontaneously react with itself, we will always run pre-equilibration for each of the starting species. This will affect the starting concentrations of any species involved, so the curves may not start at the concentrations you specified.</p>
+    <p class="text-secondary">The simulation runs in your browser. The first plot takes a while, because your browser downloads Python, NumPy and SciPy first.</p>
+  </div>
+  <div class="row">
+    <div class="col-lg-8">
+      <h3>Elementary Reactions</h3>
+      {% include "_elementary_reactions_table.html" %}
+    </div>
+    <div class="col-lg-4">
+      <div class="table-responsive">
+        <table class="table table-hover table-striped" id="condition">
+          <thead>
+            <tr>
+              <th>Species</th>
+              <th>Concentration (mol)</th>
+              <th>Temperature (K)</th>
+            </tr>
+          </thead>
+          <tbody id="conditionTbody"></tbody>
+        </table>
+      </div>
+      <div class="input-group">
+        <button class="btn btn-primary w-50" disabled id="plotButton" type="button">Plot</button>
+        <label class="input-group-text" for="reactionTemperature">at</label>
+        <input class="form-control" id="reactionTemperature" type="number" value="300" min="0" />
+        <span class="input-group-text">K</span>
+      </div>
+      <p class="small text-secondary pt-2" id="engineStatus" aria-live="polite"></p>
+    </div>
+  </div>
+  <div class="pt-5" id="results">
+    <h3>
+      Results, Showing
+      <div class="btn-group" role="group" id="viewControl" aria-label="Which view of the results to show">
+        <input type="radio" class="btn-check" name="viewType" value="individual" autocomplete="off" id="button_to_view_individual" checked />
+        <label class="btn btn-outline-secondary" for="button_to_view_individual">Individual Figures</label>
+        <input type="radio" class="btn-check" name="viewType" value="combined" autocomplete="off" id="button_to_view_combined" />
+        <label class="btn btn-outline-secondary" for="button_to_view_combined">Combined Figure</label>
+        <input type="radio" class="btn-check" name="viewType" value="info" autocomplete="off" id="button_to_view_info" />
+        <label class="btn btn-outline-secondary" for="button_to_view_info">Messages</label>
+      </div>
+    </h3>
+    <ul id="result_nav" class="nav nav-tabs" role="tablist"></ul>
+    <div id="result_panels" class="tab-content pt-3"></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/uplot@{{ versions.uplot }}/dist/uPlot.iife.min.js"></script>
+<script type="module" src="static/js/play.js"></script>
+{% endblock %}

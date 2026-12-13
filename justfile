@@ -1,6 +1,12 @@
-run:
-    uv run gunicorn web.main:app --worker-class gevent --bind 127.0.0.1:8000 --reload --timeout 6000
+# Build the static site into _site/.
+build:
+    uv run python frontend/build.py
+
+# Build, then serve the site at http://localhost:8000/.
+serve: build
+    uv run python -m http.server 8000 --directory _site
 
 test:
-    uv run pytest --cov=web/ --cov=kernel/engine/
+    uv run pytest --cov=game/ --cov=kernel/engine/
     uv run coverage-badge -f -o coverage.svg
+    node --test frontend/tests/*.mjs

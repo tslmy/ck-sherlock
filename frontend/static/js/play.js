@@ -1,0 +1,257 @@
+import { reverseDict, checkBalance, checkOverallBalance } from './shared.js'
+import { drawIndividual, drawCombined } from './charts.js'
+import { LOCAL_PUZZLE_KEY } from './constants.js'
+/* global $, Sortable, cheet, Worker */
+
+let puzzleData = null
+let currentViewType = 'individual'
+const results = {} // jobID -> simulation result
+const pending = {} // jobID -> button to re-enable
+
+const emptyElementaryReaction = $(`
+  <tr class="elementaryReaction">
+    <td class="bg-transparent"><input type="checkbox" class="form-check-input" checked aria-label="Use this reaction"></td>
+    <td class="bg-transparent"><select class="form-select"><option value=""></option></select></td>
+    <td class="bg-transparent">+</td>
+    <td class="bg-transparent"><select class="form-select"><option value=""></option></select></td>
+    <td class="bg-transparent">=</td>
+    <td class="bg-transparent"><select class="form-select"><option value=""></option></select></td>
+    <td class="bg-transparent">+</td>
+    <td class="bg-transparent"><select class="form-select"><option value=""></option></select></td>
+    <td class="bg-transparent"><button type="button" class="btn btn-danger btn-sm removeReaction">Remove</button></td>
+  </tr>
+`)
+
+const onSelectChange = function () {
+  checkBalance($(this).closest('tr'), 'select')
+  checkOverallBalance('#plotButton')
+}
+
+const removeElementaryReaction = function () {
+  $(this).closest('tr').remove()
+  checkOverallBalance('#plotButton')
+}
+
+const addElementaryReaction = () => {
+  const newRow = emptyElementaryReaction.clone()
+  $('#elementaryReactionsTbody').append(newRow)
+  newRow.find('button.removeReaction').on('click', removeElementaryReaction)
+  newRow.find('select').on('change', onSelectChange)
+  newRow.find('td>select').on('dragover', (e) => e.originalEvent.preventDefault())
+  newRow.find('td>select').on('drop', function (e) {
+    const species = e.originalEvent.dataTransfer.getData('species')
+    if (species) $(this).val(species).trigger('change')
+    e.originalEvent.preventDefault()
+  })
+}
+
+// The simulator lives in a worker, which starts loading Python straight away.
+const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
+worker.onmessage = (event) => {
+  const { type, id, text, result, message } = event.data
+  if (type === 'status') {
+    $('#engineStatus').text(text)
+  } else if (type === 'log') {
+    const panel = $(`#${id} .view_info`)
+    panel.text(panel.text() + text)
+    panel.scrollTop(panel.prop('scrollHeight'))
+  } else if (type === 'result') {
+    finishJob(id, JSON.parse(result))
+  } else if (type === 'error') {
+    failJob(id, message)
+  }
+}
+
+const finishJob = (jobID, result) => {
+  results[jobID] = result
+  const pane = $(`#${jobID}`)
+  pane.find('.card-footer').text(`Completed at ${new Date().toLocaleString()}`)
+  if (!result.user) {
+    pane.prepend('<div class="alert alert-warning">Your mechanism could not be simulated. Only the true curves are shown; see Messages for details.</div>')
+  }
+  $(`#${jobID}_nav`).text(`Score: ${result.score.toFixed(1)}%`)
+  pending[jobID].prop('disabled', false).text('Plot')
+  delete pending[jobID]
+  if (currentViewType === 'info') setView('individual')
+  else updateAllTabViews()
+}
+
+const failJob = (jobID, message) => {
+  const pane = $(`#${jobID}`)
+  pane.prepend($('<div class="alert alert-danger"></div>').text(`The simulation failed: ${message}`))
+  $(`#${jobID}_nav`).text('Failed')
+  pending[jobID].prop('disabled', false).text('Plot')
+  delete pending[jobID]
+  setView('info')
+}
+
+const plot = function () {
+  // Only checked reactions that are balanced.
+  const reactions = Array.from($('#elementaryReactionsTbody>tr.bg-success-subtle'))
+    .filter((row) => $(row).find('input[type="checkbox"]').prop('checked'))
+    .map((row) => Array.from($(row).find('td > select')).map((select) => select.value))
+  const temperature = parseFloat($('#reactionTemperature').val())
+  const conditions = $.makeArray(
+    $('#conditionTbody > tr.reactant').map(function () {
+      return {
+        name: $('td.species', this).text().trim(),
+        amount: parseFloat($('td>input.amount', this).val()),
+        temperature: parseFloat($('td>input.temperature', this).val())
+      }
+    })
+  )
+  // Element ids must not start with a digit.
+  const jobID = `job-${crypto.randomUUID()}`
+
+  const $btn = $(this)
+  $btn.prop('disabled', true).text('Simulating…')
+  pending[jobID] = $btn
+
+  $('#result_panels').append(`
+    <div class="tab-pane" id="${jobID}" role="tabpanel">
+      <p class="chart-key view_individual view_combined"><span class="swatch"></span>true mechanism <span class="swatch dashed ms-3"></span>yours</p>
+      <div class="view_individual"></div>
+      <div class="view_combined"></div>
+      <pre class="view_info job-log"></pre>
+      <div class="card-footer small text-secondary"></div>
+    </div>
+  `)
+  $('#result_nav').append(`
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="${jobID}_nav" data-bs-toggle="tab" data-bs-target="#${jobID}" type="button" role="tab">Plotting…</button>
+    </li>
+  `)
+  $(`#${jobID}_nav`).on('shown.bs.tab', updateAllTabViews).tab('show')
+  setView('info')
+
+  worker.postMessage({
+    type: 'run',
+    id: jobID,
+    request: JSON.stringify({ jobID, reactions, temperature, conditions }),
+    puzzle: JSON.stringify(puzzleData)
+  })
+}
+
+/** Type "cheat" to fill in the true mechanism. */
+const cheat = () => {
+  const reversedDict = reverseDict(puzzleData.coefficient_dict)
+  for (const rxn of puzzleData.coefficient_array) {
+    const slots = ['', '', '', '']
+    let error = false
+    for (const [key, coef] of Object.entries(rxn)) {
+      const species = reversedDict[key]
+      if (!species) continue
+      if (coef === 1 || coef === 2) {
+        if (slots[0] === '') {
+          slots[0] = species
+          if (coef === 2) slots[1] = species
+        } else if (slots[1] === '') {
+          slots[1] = species
+        } else {
+          error = true
+          break
+        }
+      } else if (coef === -1 || coef === -2) {
+        if (slots[2] === '') {
+          slots[2] = species
+          if (coef === -2) slots[3] = species
+        } else if (slots[3] === '') {
+          slots[3] = species
+        } else {
+          error = true
+          break
+        }
+      }
+    }
+    if (!error) {
+      addElementaryReaction()
+      const row = $('#elementaryReactionsTbody > tr').last()
+      const selects = $('td > select', row)
+      for (let i = 0; i < 4; i++) $(selects[i]).val(slots[i])
+      checkBalance(row, 'select')
+    }
+  }
+  checkOverallBalance('#plotButton')
+}
+
+const escapeHtml = (text) => $('<div>').text(text).html()
+
+const initializePuzzle = (data) => {
+  for (const key of Object.keys(data.coefficient_dict)) {
+    emptyElementaryReaction.find('select').append(`<option value="${escapeHtml(key)}">${escapeHtml(key)}</option>`)
+  }
+  addElementaryReaction()
+  for (const key of Object.keys(data.coefficient_dict)) {
+    const name = escapeHtml(key)
+    const row = data.reagents.includes(key)
+      ? `<tr class="reactant"><td class="species" draggable="true">${name}</td><td><input class="amount form-control form-control-sm" type="number" value="1" min="0" aria-label="Concentration of ${name}"></td><td><input class="temperature form-control form-control-sm" type="number" value="273.15" min="0" aria-label="Temperature of ${name}"></td></tr>`
+      : `<tr class="nonReactant"><td class="species" draggable="true">${name}</td><td></td><td></td></tr>`
+    $('#conditionTbody').append(row)
+  }
+  $('#conditionTbody>tr>td.species').on('dragstart', function (evt) {
+    evt.originalEvent.dataTransfer.setData('species', $(this).text().trim())
+  })
+}
+
+/** Show one view in every result tab, drawing charts the first time they are visible. */
+const updateAllTabViews = () => {
+  $('#result_panels .tab-pane').each(function () {
+    const $pane = $(this)
+    $pane.find('.view_individual, .view_combined, .view_info').hide()
+    $pane.find(`.view_${currentViewType}`).show()
+    const $view = $pane.find(`div.view_${currentViewType}`)
+    const result = results[this.id]
+    // uPlot needs a visible container to measure, so draw into the active tab only.
+    if (result && currentViewType !== 'info' && $pane.hasClass('active') && !$view.data('drawn')) {
+      $view.data('drawn', true)
+      const draw = currentViewType === 'individual' ? drawIndividual : drawCombined
+      draw($view.get(0), result)
+    }
+  })
+}
+
+const setView = (viewType) => {
+  currentViewType = viewType
+  $(`#button_to_view_${viewType}`).prop('checked', true)
+  updateAllTabViews()
+}
+
+const loadPuzzle = async () => {
+  const params = new URLSearchParams(window.location.search)
+  if (params.has('local')) {
+    const saved = window.localStorage.getItem(LOCAL_PUZZLE_KEY)
+    if (!saved) throw new Error('No puzzle from the create page was found in this browser.')
+    const { name, puzzle } = JSON.parse(saved)
+    return { name: `${name} (draft)`, puzzle }
+  }
+  const name = params.get('puzzle')
+  if (!name) throw new Error('No puzzle was chosen.')
+  const response = await fetch(`puzzles/${encodeURIComponent(name)}.json`)
+  if (!response.ok) throw new Error(`There is no puzzle called "${name}".`)
+  return { name, puzzle: await response.json() }
+}
+
+const sortableParams = { ghostClass: 'bg-info', chosenClass: 'bg-primary', animation: 150 }
+
+$(async () => {
+  let loaded
+  try {
+    loaded = await loadPuzzle()
+  } catch (error) {
+    $('#loadError').text(`${error.message} Pick one from the list of puzzles.`).removeClass('d-none')
+    return
+  }
+  puzzleData = loaded.puzzle
+  $('#puzzleTitle').text(loaded.name)
+  document.title = `Puzzle: ${loaded.name} | CKWatson`
+  $('input[name="viewType"]').on('change', function () {
+    setView($(this).val())
+  })
+  initializePuzzle(puzzleData)
+  $('#addElementaryReaction').on('click', addElementaryReaction)
+  $('#plotButton').on('click', plot)
+  Sortable.create(document.getElementById('elementaryReactionsTbody'), sortableParams)
+  Sortable.create(document.getElementById('conditionTbody'), sortableParams)
+  Sortable.create(document.getElementById('result_nav'), sortableParams)
+  cheet('c h e a t', cheat)
+})

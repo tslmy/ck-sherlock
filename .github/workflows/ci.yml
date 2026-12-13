@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -13,15 +14,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-        with:
-          submodules: true
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
       - name: Install dependencies
         run: uv sync --locked
       - name: Run tests
-        run: uv run pytest --cov=web/ --cov=kernel/engine/
+        run: uv run pytest --cov=game/ --cov=kernel/engine/
+      - name: Build the site
+        run: uv run python frontend/build.py _site
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Run front-end tests
+        run: node --test frontend/tests/*.mjs
 
   lint:
     runs-on: ubuntu-latest
