@@ -1,6 +1,7 @@
 {
     "difficulty": "Tutorial",
     "overall": "2 NO2 → N2O4",
+    "par": 1,
     "coefficient_dict": {
         "NO2": 0,
         "N2O4": 1
