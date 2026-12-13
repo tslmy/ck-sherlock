@@ -1,6 +1,7 @@
-/* global uPlot, getComputedStyle */
+/* global uPlot, devicePixelRatio, getComputedStyle */
 import { speciesByMatch } from './results.js'
 import { runTables } from './bench.js'
+import { foldAxis, foldedTicks, quietStretches } from './fold.js'
 // Draws simulation results with uPlot. The true mechanism is a solid line and the
 // player's is a dashed line in the same colour.
 
@@ -97,17 +98,59 @@ export function drawCombined (container, result) {
 }
 
 /**
+ * Options that draw a folded time axis: round ticks in real time, real times in
+ * the legend, and a grey band with break marks where each quiet stretch sits.
+ */
+function foldedAxisOptions (options, axis) {
+  options.axes[0].splits = (u, i, low, high) =>
+    foldedTicks(axis, axis.fromFolded(low), axis.fromFolded(high), Math.max(2, Math.floor(u.bbox.width / devicePixelRatio / 70)))
+      .map(axis.toFolded)
+  options.axes[0].values = (u, splits) => splits.map((x) => tick(axis.fromFolded(x)))
+  options.series[0].value = (u, v) => fmt(v == null ? v : axis.fromFolded(v))
+  options.hooks = {
+    drawAxes: [(u) => {
+      const { ctx, bbox } = u
+      ctx.save()
+      for (const { at } of axis.folds) {
+        const left = u.valToPos(at, 'x', true)
+        const right = u.valToPos(at + axis.band, 'x', true)
+        ctx.fillStyle = 'rgba(108, 117, 125, 0.12)'
+        ctx.fillRect(left, bbox.top, right - left, bbox.height)
+        // Two slanted strokes on the time axis: the usual mark of a broken axis.
+        ctx.strokeStyle = '#6c757d'
+        ctx.lineWidth = devicePixelRatio
+        const y = bbox.top + bbox.height
+        const h = 5 * devicePixelRatio
+        for (const x of [left, right]) {
+          ctx.beginPath()
+          ctx.moveTo(x - h / 2, y + h)
+          ctx.lineTo(x + h / 2, y - h)
+          ctx.stroke()
+        }
+      }
+      ctx.restore()
+    }]
+  }
+}
+
+/**
  * Bench runs: one chart per species, one solid line per run, all on one time
  * axis. `runs` is a list of {label, color, result}; with `logTime` the time axis
- * is logarithmic.
+ * is logarithmic. With `fold` (and a linear axis), stretches where no curve of
+ * any species moves are squeezed into thin grey bands. Returns the folded
+ * stretches as [start, end] in real time (none when not folding).
  */
-export function drawRuns (container, runs, { logTime = false } = {}) {
+export function drawRuns (container, runs, { logTime = false, fold = false } = {}) {
   container.replaceChildren()
-  if (!runs.length) return
+  if (!runs.length) return []
   const { species, time_unit: timeUnit } = runs[0].result
   // One table per run on a shared time axis, then merged by time with uPlot.join:
   // run r's species s ends up at index 1 + r * species.length + s.
   const joined = uPlot.join(runTables(runs.map(({ result }) => result), { logTime }))
+  const stretches = fold && !logTime ? quietStretches(joined) : []
+  const time = joined[0]
+  const axis = stretches.length ? foldAxis(stretches, time[time.length - 1] - time[0]) : null
+  const shownTime = axis ? Array.from(time, axis.toFolded) : time
   const grid = document.createElement('div')
   grid.className = 'chart-grid'
   container.appendChild(grid)
@@ -118,8 +161,10 @@ export function drawRuns (container, runs, { logTime = false } = {}) {
     if (logTime) options.scales.x.distr = 3
     options.series = [{ label: 'time', value: (u, v) => fmt(v) }]
       .concat(runs.map(({ label, color }) => ({ ...line(label, color, false), spanGaps: true })))
-    const data = [joined[0]].concat(runs.map((run, r) => joined[1 + r * species.length + s]))
+    if (axis) foldedAxisOptions(options, axis)
+    const data = [shownTime].concat(runs.map((run, r) => joined[1 + r * species.length + s]))
     // eslint-disable-next-line new-cap, no-new
     new uPlot(options, data, cell)
   })
+  return stretches
 }

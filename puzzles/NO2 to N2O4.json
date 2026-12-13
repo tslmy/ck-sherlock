@@ -1,6 +1,7 @@
 {
     "difficulty": "Tutorial",
     "overall": "2 NO2 → N2O4",
+    "par": 1,
     "coefficient_dict": {
         "NO2": 0,
         "N2O4": 1
@@ -22,5 +23,41 @@
     "energy_dict": {
         "NO2": 51258.0,
         "N2O4": 97787.0
+    },
+    "temperature": 300.0,
+    "kinetics": {
+        "source": "Rates: IUPAC evaluation, Atkinson et al., Atmos. Chem. Phys. 4 (2004) 1461, NO2 + NO2 + M -> N2O4 + M (k0 = 1.4e-33 (T/300)^-3.8 [N2], kinf = 1.0e-12 cm3 molecule-1 s-1, Fc = 0.40; N2 efficiency used for every collider). Thermo: NIST-JANAF.",
+        "thermo": {
+            "NO2": {
+                "h0": 33095,
+                "s0": 240.034
+            },
+            "N2O4": {
+                "h0": 9079,
+                "s0": 304.376
+            }
+        },
+        "reactions": [
+            [
+                {
+                    "type": "falloff",
+                    "low-P-rate-constant": {
+                        "A": 1.314e+24,
+                        "b": -3.8,
+                        "Ea": 0
+                    },
+                    "high-P-rate-constant": {
+                        "A": 602200000000.0,
+                        "b": 0.0,
+                        "Ea": 0
+                    },
+                    "Troe": {
+                        "A": 0.4,
+                        "T3": 1e-30,
+                        "T1": 1e+30
+                    }
+                }
+            ]
+        ]
     }
 }

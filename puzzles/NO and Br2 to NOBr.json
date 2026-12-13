@@ -1,6 +1,7 @@
 {
     "difficulty": "Starter",
     "overall": "2 NO + Br2 → 2 NOBr",
+    "par": 3,
     "coefficient_dict": {
         "NO": 0,
         "Br2": 2,

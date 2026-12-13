@@ -37,12 +37,15 @@ DIFFICULTIES = ("Tutorial", "Starter", "Medium", "Hard")
 
 
 def puzzle_catalog() -> list[dict]:
-    """Each puzzle's name, difficulty, overall reaction and size, easiest first."""
+    """Each puzzle's name, difficulty, overall reaction, size and par, easiest first."""
     catalog = []
     for name in puzzle_names():
         puzzle = json.loads((ROOT / "puzzles" / f"{name}.json").read_text())
         if puzzle.get("difficulty") not in DIFFICULTIES:
             raise ValueError(f"{name}: difficulty must be one of {DIFFICULTIES}")
+        par = puzzle.get("par")
+        if not isinstance(par, int) or isinstance(par, bool) or par < 1:
+            raise ValueError(f"{name}: par must be a whole number of runs, 1 or more")
         catalog.append(
             {
                 "name": name,
@@ -50,6 +53,7 @@ def puzzle_catalog() -> list[dict]:
                 "overall": puzzle["overall"],
                 "species": len(puzzle["coefficient_dict"]),
                 "steps": len(puzzle["coefficient_array"]),
+                "par": par,
             }
         )
     return sorted(
