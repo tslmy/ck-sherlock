@@ -1,6 +1,7 @@
 import { reverseDict, checkBalance, checkOverallBalance } from './shared.js'
 import { drawIndividual, drawCombined, drawRuns, runColor } from './charts.js'
 import { describeRun } from './bench.js'
+import { loadRuns, saveRuns } from './bench-store.js'
 import { describeFolds } from './fold.js'
 import { readNumber } from './numbers.js'
 import { initHints, stepsOf } from './hints.js'
@@ -204,45 +205,86 @@ const readMix = () => {
 const runExperiment = () => {
   const mix = readMix()
   if (!mix) return
-  runCount += 1
+  const run = addRun({ number: runCount + 1, shown: true, mix, result: null })
+  saveBench()
+  document.getElementById('bench').scrollIntoView({ behavior: 'smooth' })
+  startRun(run)
+}
+
+/** Send a run to the simulator. */
+const startRun = (run) => {
+  worker.postMessage({
+    type: 'experiment',
+    id: run.id,
+    request: JSON.stringify({ jobID: run.id, ...run.mix }),
+    puzzle: JSON.stringify(puzzleData)
+  })
+}
+
+/**
+ * Add a run to the experiments table: a new one, or one saved on an earlier
+ * visit ({number, shown, mix, result}). A run without a result shows as running.
+ */
+const addRun = ({ number, shown, mix, result }) => {
+  runCount = Math.max(runCount, number)
   showRunCount()
   const run = {
     id: `run-${crypto.randomUUID()}`,
-    label: `Run ${runCount}`,
-    color: runColor(runCount - 1),
-    shown: true,
-    result: null
+    number,
+    label: `Run ${number}`,
+    color: runColor(number - 1),
+    shown,
+    mix,
+    result
   }
   benchRuns.push(run)
   const $row = $(`<tr id="${run.id}">
-      <td><input type="checkbox" class="form-check-input" checked aria-label="Show ${run.label}"></td>
+      <td><input type="checkbox" class="form-check-input" aria-label="Show ${run.label}"></td>
       <td class="text-nowrap"><span class="run-swatch" style="border-color: ${run.color}"></span>${run.label}</td>
       <td class="run-mix"></td>
       <td><button type="button" class="btn-close" aria-label="Remove ${run.label}"></button></td>
     </tr>`)
-  $row.find('.run-mix').text(describeRun(mix.conditions, mix.temperature)).append(`<span class="run-status text-secondary ms-2">${SPINNER}running…</span>`)
-  $row.find('input').on('change', function () {
+  $row.find('.run-mix').text(describeRun(mix.conditions, mix.temperature))
+  if (!result) $row.find('.run-mix').append(`<span class="run-status text-secondary ms-2">${SPINNER}running…</span>`)
+  $row.find('input').prop('checked', shown).on('change', function () {
     run.shown = this.checked
+    saveBench()
     drawBench()
   })
   $row.find('.btn-close').on('click', () => {
     benchRuns.splice(benchRuns.indexOf(run), 1)
     $row.remove()
+    saveBench()
     drawBench()
   })
   $('#runTbody').append($row)
   $('#bench').removeClass('d-none')
-  document.getElementById('bench').scrollIntoView({ behavior: 'smooth' })
-  worker.postMessage({
-    type: 'experiment',
-    id: run.id,
-    request: JSON.stringify({ jobID: run.id, ...mix }),
-    puzzle: JSON.stringify(puzzleData)
-  })
+  return run
+}
+
+/** Keep the runs for the next visit to this puzzle. */
+const saveBench = () => {
+  if (puzzleName) saveRuns(window.localStorage, puzzleName, benchRuns)
+}
+
+/** Bring back the runs of an earlier visit, running again any whose curves were not kept. */
+const restoreBench = () => {
+  const runs = loadRuns(window.localStorage, puzzleName).map(addRun)
+  runs.filter((run) => !run.result).forEach(startRun)
+  if (runs.length) drawBench()
+}
+
+/** Remove every run, here and in storage. */
+const clearBench = () => {
+  benchRuns.splice(0)
+  $('#runTbody').empty()
+  saveBench()
+  drawBench()
 }
 
 const finishRun = (run, result) => {
   run.result = result
+  saveBench()
   $(`#${run.id} .run-status`).remove()
   drawBench()
 }
@@ -447,6 +489,8 @@ $(async () => {
     if (this.checked) $('#logTimeSwitch').prop('checked', false)
     drawBench()
   })
+  $('#clearRunsButton').on('click', clearBench)
+  restoreBench()
   Sortable.create(document.getElementById('elementaryReactionsTbody'), sortableParams)
   Sortable.create(document.getElementById('conditionTbody'), sortableParams)
   Sortable.create(document.getElementById('result_nav'), sortableParams)
