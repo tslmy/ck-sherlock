@@ -20,6 +20,18 @@ jobs:
         run: uv sync --locked
       - name: Run tests
         run: uv run pytest --cov=web/ --cov=kernel/engine/
+      - name: Build the site
+        run: uv run python frontend/build.py _site
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Run front-end tests
+        run: node --test frontend/tests/*.mjs
 
   lint:
     runs-on: ubuntu-latest
