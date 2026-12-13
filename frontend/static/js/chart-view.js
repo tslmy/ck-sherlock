@@ -1,3 +1,4 @@
+/* global requestAnimationFrame */
 // How the charts show time, one setting for the experiment and result charts,
 // and keeping the reader's place while charts redraw. Without uPlot, so it can
 // be tested in Node.
