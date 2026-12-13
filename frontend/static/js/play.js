@@ -1,6 +1,7 @@
 import { reverseDict, checkBalance, checkOverallBalance } from './shared.js'
 import { drawIndividual, drawCombined, drawRuns, runColor } from './charts.js'
 import { describeRun, scoringRuns } from './bench.js'
+import { describeFolds } from './fold.js'
 import { readNumber } from './numbers.js'
 import { initHints, stepsOf } from './hints.js'
 import { nextPuzzle, PASS_MARK, recordScore } from './progress.js'
@@ -267,7 +268,11 @@ const drawBench = () => {
   $('#bench').toggleClass('d-none', benchRuns.length === 0)
   const scored = scoringRuns(benchRuns).length
   $('#plotScope').text(scored ? `Plot will fit your steps to all ${scored} finished run${scored > 1 ? 's' : ''} and score each.` : '')
-  drawRuns(document.getElementById('runCharts'), runs, { logTime: $('#logTimeSwitch').prop('checked') })
+  const folds = drawRuns(document.getElementById('runCharts'), runs, {
+    logTime: $('#logTimeSwitch').prop('checked'),
+    fold: $('#foldSwitch').prop('checked')
+  })
+  $('#foldNote').text(runs.length ? describeFolds(folds, runs[0].result.time_unit) : '')
   if (!runs.length && benchRuns.some((run) => run.result)) {
     $('#runCharts').append('<p class="text-secondary">Tick a run to see its curves.</p>')
   }
@@ -447,7 +452,16 @@ $(async () => {
   $('#addElementaryReaction').on('click', addElementaryReaction)
   $('#plotButton').on('click', plot)
   $('#runExperimentButton').on('click', runExperiment)
-  $('#logTimeSwitch').on('change', drawBench)
+  // A log axis already shows fast and slow stretches together, so the two
+  // switches take turns.
+  $('#logTimeSwitch').on('change', function () {
+    if (this.checked) $('#foldSwitch').prop('checked', false)
+    drawBench()
+  })
+  $('#foldSwitch').on('change', function () {
+    if (this.checked) $('#logTimeSwitch').prop('checked', false)
+    drawBench()
+  })
   Sortable.create(document.getElementById('elementaryReactionsTbody'), sortableParams)
   Sortable.create(document.getElementById('conditionTbody'), sortableParams)
   Sortable.create(document.getElementById('result_nav'), sortableParams)
