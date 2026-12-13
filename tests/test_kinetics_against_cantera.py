@@ -102,10 +102,16 @@ def cantera_solution(puzzle: dict):
     return ct.Solution(yaml=json.dumps(phase)), species
 
 
+def puzzle_temperature(puzzle: dict, factor: float) -> float:
+    """A temperature near the one the puzzle starts at."""
+    return factor * puzzle.get("temperature", 600.0)
+
+
 @pytest.mark.parametrize("puzzle_name", KINETIC_PUZZLES)
-@pytest.mark.parametrize("temperature", [500.0, 600.0, 800.0])
-def test_equilibrium_constants_match_cantera(puzzle_name, temperature):
+@pytest.mark.parametrize("factor", [0.85, 1.0, 1.3])
+def test_equilibrium_constants_match_cantera(puzzle_name, factor):
     puzzle = json.loads((PUZZLES_DIR / f"{puzzle_name}.json").read_text())
+    temperature = puzzle_temperature(puzzle, factor)
     gas, species = cantera_solution(puzzle)
     gas.TP = temperature, 1.0e5
     coefficients = np.array(puzzle["coefficient_array"], dtype=float)
@@ -124,10 +130,11 @@ def test_equilibrium_constants_match_cantera(puzzle_name, temperature):
 
 
 @pytest.mark.parametrize("puzzle_name", KINETIC_PUZZLES)
-@pytest.mark.parametrize("temperature", [550.0, 600.0, 700.0])
-def test_true_curves_match_cantera(puzzle_name, temperature):
+@pytest.mark.parametrize("factor", [0.9, 1.0, 1.15])
+def test_true_curves_match_cantera(puzzle_name, factor):
     logging.disable(logging.CRITICAL)
     puzzle = json.loads((PUZZLES_DIR / f"{puzzle_name}.json").read_text())
+    temperature = puzzle_temperature(puzzle, factor)
     gas, species = cantera_solution(puzzle)
     data = {
         "jobID": "cantera",
