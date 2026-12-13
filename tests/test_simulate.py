@@ -85,3 +85,14 @@ def test_read_number_names_the_field_it_refuses():
     for bad in (None, "1e", "", float("nan"), float("inf"), -1, True, [1]):
         with pytest.raises(ValueError, match="The amount of A must be a number"):
             read_number(bad, "The amount of A")
+
+
+def test_score_counts_a_trace_species_as_much_as_a_major_one():
+    from game.simulate import score_user_answer
+
+    time = [0.0, 1.0, 2.0]
+    true = np.array([time, [1.0, 1.0, 1.0], [1e-9, 1e-9, 1e-9]])
+    # The major species is exact; the trace species is entirely missing.
+    user = np.array([time, [1.0, 1.0, 1.0], [0.0, 0.0, 0.0]])
+    assert score_user_answer(true, user) == 50.0
+    assert score_user_answer(true, true) == 100.0
