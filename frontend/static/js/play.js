@@ -1,6 +1,5 @@
 import { reverseDict, checkBalance, checkOverallBalance } from './shared.js'
 import { drawIndividual, drawCombined } from './charts.js'
-import { LOCAL_PUZZLE_KEY } from './constants.js'
 import { readNumber } from './numbers.js'
 /* global $, Sortable, cheet, Worker */
 
@@ -24,7 +23,7 @@ const emptyElementaryReaction = $(`
 `)
 
 const onSelectChange = function () {
-  checkBalance($(this).closest('tr'), 'select')
+  checkBalance($(this).closest('tr'))
   checkOverallBalance('#plotButton')
 }
 
@@ -182,7 +181,7 @@ const cheat = () => {
       const row = $('#elementaryReactionsTbody > tr').last()
       const selects = $('td > select', row)
       for (let i = 0; i < 4; i++) $(selects[i]).val(slots[i])
-      checkBalance(row, 'select')
+      checkBalance(row)
     }
   }
   checkOverallBalance('#plotButton')
@@ -233,14 +232,7 @@ const setView = (viewType) => {
 }
 
 const loadPuzzle = async () => {
-  const params = new URLSearchParams(window.location.search)
-  if (params.has('local')) {
-    const saved = window.localStorage.getItem(LOCAL_PUZZLE_KEY)
-    if (!saved) throw new Error('No puzzle from the create page was found in this browser.')
-    const { name, puzzle } = JSON.parse(saved)
-    return { name: `${name} (draft)`, puzzle }
-  }
-  const name = params.get('puzzle')
+  const name = new URLSearchParams(window.location.search).get('puzzle')
   if (!name) throw new Error('No puzzle was chosen.')
   const response = await fetch(`puzzles/${encodeURIComponent(name)}.json`)
   if (!response.ok) throw new Error(`There is no puzzle called "${name}".`)

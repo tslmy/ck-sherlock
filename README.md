@@ -44,5 +44,3 @@ Every push to `main` deploys the site to GitHub Pages (`.github/workflows/pages.
 - `frontend/` is the site: Jinja templates, JavaScript and `build.py`, which renders the pages and zips `kernel/`, `game/` and `tabulate` for the browser.
 
 When a player clicks Plot, the page hands the request to a Web Worker (`frontend/static/js/worker.js`). The worker loads Pyodide, NumPy and SciPy from jsDelivr the first time, runs `game.browser.run()`, and posts each log line to the Messages view as it goes. The result comes back as plain numbers, drawn with [uPlot](https://github.com/leeoniya/uPlot). The pages use [Bootstrap 5](https://getbootstrap.com/docs/5.3/getting-started/introduction/) and jQuery.
-
-The create page checks a new puzzle in the browser and downloads it as JSON; publishing it is a pull request that adds the file to `puzzles/`.

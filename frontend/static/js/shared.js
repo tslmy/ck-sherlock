@@ -1,5 +1,5 @@
 /* global $ */
-// shared.js: Utility functions and helpers for both create.js and play.js
+// shared.js: Utility functions and helpers for play.js
 
 /**
  * Reverse dictionary mapping {key: value} -> {value: key}
@@ -23,7 +23,7 @@ export function reverseDict (obj) {
  * @param {boolean} ifReactant
  * @returns {Object}
  */
-export function moleculeToAtoms (species, atomsArray, ifReactant) {
+function moleculeToAtoms (species, atomsArray, ifReactant) {
   const atoms = species.match(/([A-Z][a-z]?)(\d*)/g) || []
   for (const atom of atoms) {
     const number = parseInt(atom.replace(/[^\d]/g, ''), 10) || 1
@@ -40,11 +40,10 @@ export function moleculeToAtoms (species, atomsArray, ifReactant) {
 /**
  * Check if a reaction row is balanced and update its style.
  * @param {jQuery} row
- * @param {string} inputSelector - 'input' for create.js, 'select' for play.js
  * @returns {boolean}
  */
-export function checkBalance (row, inputSelector = 'input') {
-  const cells = $(`td>${inputSelector}`, row).toArray()
+export function checkBalance (row) {
+  const cells = $('td>select', row).toArray()
   let atomsArray = {}
   for (let i = 0; i < cells.length; i++) {
     const species = cells[i].value
