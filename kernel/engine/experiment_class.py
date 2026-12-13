@@ -119,6 +119,9 @@ class Experiment:
         )
         # Seconds per time unit; set when the published kinetics are used.
         self.time_unit: Optional[float] = None
+        # For the player's model of a puzzle with published kinetics: how [M]
+        # scales each step's rate (see KINETICS.third_body_factors), or None.
+        self.rate_factors = None
         # A stiff experiment has radicals at tiny concentrations, as a puzzle with
         # published kinetics does. The player's model of such a puzzle passes
         # stiff=True, since it has no kinetics of its own.
@@ -338,6 +341,8 @@ class Experiment:
             product_rates = self.product_rate_constants * np.prod(
                 conc**self.product_coefficient_array, axis=1
             )
+            if self.rate_factors is not None:
+                return (reactant_rates - product_rates) * self.rate_factors(conc)
             return reactant_rates - product_rates
 
         self.reaction_rate_function = reaction_rate
@@ -820,9 +825,10 @@ class Experiment:
         backward = np.prod(
             concentrations[:, None, :] ** self.product_coefficient_array[None], axis=2
         )
-        driving_force = cumulative_trapezoid(
-            forward - backward / equilibrium_constants, times, axis=0, initial=0
-        )
+        imbalance = forward - backward / equilibrium_constants
+        if self.rate_factors is not None:
+            imbalance = imbalance * self.rate_factors(concentrations)
+        driving_force = cumulative_trapezoid(imbalance, times, axis=0, initial=0)
         change = concentrations - concentrations[0]
 
         rate_constants = None

@@ -243,12 +243,15 @@ def run_proposed_experiment(
     data: np.ndarray,
     diag=False,
     kinetics: Optional[kinetics_module.Kinetics] = None,
+    puzzle_coefficient_array: Optional[np.ndarray] = None,
 ) -> Optional[np.ndarray]:
     """
     Fit the player's mechanism to the true curves in `data`, then simulate it.
 
     With `kinetics` (the puzzle's published kinetics), each proposed reaction's
     Keq comes from real thermochemistry and only the forward rates are fitted.
+    A step that is a true step takes on its published third bodies, from
+    `puzzle_coefficient_array`.
     """
     logger = logging.getLogger(job_id).getChild("run_proposed_experiment")
 
@@ -259,6 +262,13 @@ def run_proposed_experiment(
         rxn_profile=data[1:].T,
         stiff=kinetics is not None,
     )
+    if kinetics is not None and puzzle_coefficient_array is not None:
+        proposed_model.rate_factors = kinetics_module.third_body_factors(
+            kinetics,
+            puzzle_coefficient_array,
+            proposed_model.coefficient_array,
+            proposed_model.temp,
+        )
     if kinetics is not None:
         proposed_model.fit_rate_constants_with_known_Keq(
             kinetics.equilibrium_constants(

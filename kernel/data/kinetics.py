@@ -148,6 +148,51 @@ class Kinetics:
         )
 
 
+def third_body_factors(
+    kinetics: Kinetics,
+    puzzle_coefficient_array: np.ndarray,
+    coefficient_array: np.ndarray,
+    temperature: float,
+):
+    """
+    How [M] scales each of a player's steps, as a function of the concentrations.
+
+    A player names steps without third bodies, but which molecules help as third
+    bodies is published, like the thermochemistry. So a player's step that is a
+    true step (either way round) takes on that step's [M]: each channel's [M],
+    weighted by that channel's share of the rate when every [M] is 1. The fit then
+    finds one number per step, as before. Returns None if no step needs it.
+    """
+    true_rows = np.asarray(puzzle_coefficient_array, dtype=float)
+    owners, constants, needs_m, efficiencies = kinetics.channels(
+        np.where(true_rows < 0, -true_rows, 0.0), temperature, 1.0
+    )
+    rows = []
+    for row in np.asarray(coefficient_array, dtype=float):
+        match = [
+            j
+            for j, true_row in enumerate(true_rows)
+            if np.array_equal(row, true_row) or np.array_equal(row, -true_row)
+        ]
+        mine = owners == match[0] if match else np.zeros_like(owners, dtype=bool)
+        rows.append(mine if needs_m[mine].any() else None)
+    if all(row is None for row in rows):
+        return None
+    # Per player step: each channel's share of the rate when every species counts once.
+    shares = np.zeros((len(rows), len(owners)))
+    for i, mine in enumerate(rows):
+        if mine is not None:
+            shares[i, mine] = constants[mine] / constants[mine].sum()
+    plain = np.array([row is None for row in rows])
+
+    def factors(conc: np.ndarray) -> np.ndarray:
+        conc = np.maximum(np.asarray(conc), 0.0)
+        per_channel = np.where(needs_m, conc @ efficiencies.T, 1.0)
+        return np.where(plain, 1.0, per_channel @ shares.T)
+
+    return factors
+
+
 def make_rate_function(
     coefficient_array: np.ndarray,
     reactant_coefficient_array: np.ndarray,

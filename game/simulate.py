@@ -267,6 +267,9 @@ def run_experiments(
         true_data,
         diag=diag,
         kinetics=puzzle_kinetics,
+        puzzle_coefficient_array=np.array(
+            puzzle_definition["coefficient_array"], dtype=float
+        ),
     )
     if user_data is None:
         logger.error("             The model you proposed failed.")
