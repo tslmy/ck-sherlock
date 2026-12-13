@@ -9,7 +9,7 @@ Each `*.json` file is one puzzle, and its file name is the puzzle's name. The fi
 - `transition_state_energies` (optional): `"low"`, `"medium"` or `"high"` per reaction.
 - `kinetics` (optional): published rate constants and thermochemistry for the true mechanism (see below).
 - `temperature` (optional): the reaction temperature, in kelvin, that the play page starts at.
-- `difficulty`: `"Starter"`, `"Medium"` or `"Hard"`. The puzzle list is sorted by it, then by name.
+- `difficulty`: `"Tutorial"`, `"Starter"`, `"Medium"` or `"Hard"`. The puzzle list is sorted by it, then by name.
 - `overall`: the overall reaction the mechanism explains, as players see it, such as `"2 NO + Br2 → 2 NOBr"`.
 
 To publish a puzzle, add its file here in a pull request.

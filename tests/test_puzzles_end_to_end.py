@@ -20,6 +20,12 @@ def load_puzzle(name: str) -> dict:
     return json.loads((PUZZLES_DIR / f"{name}.json").read_text())
 
 
+# A one-step puzzle (the tutorial) has no partial answer.
+MULTI_STEP_PUZZLE_NAMES = [
+    name for name in PUZZLE_NAMES if len(load_puzzle(name)["coefficient_array"]) > 1
+]
+
+
 def reactions_from_coefficients(puzzle: dict) -> list[list[str]]:
     """Turn the puzzle's coefficient array back into [R1, R2, P1, P2] slots,
     the shape the play page sends."""
@@ -62,7 +68,7 @@ def test_exact_answer_scores_near_100(puzzle_name):
     assert result["user"] is not None
 
 
-@pytest.mark.parametrize("puzzle_name", PUZZLE_NAMES)
+@pytest.mark.parametrize("puzzle_name", MULTI_STEP_PUZZLE_NAMES)
 def test_partial_answer_scores_lower(puzzle_name):
     reactions = reactions_from_coefficients(load_puzzle(puzzle_name))
     score = run(puzzle_name, reactions[:1])["score"]

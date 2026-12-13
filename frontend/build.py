@@ -32,7 +32,7 @@ def puzzle_names() -> list[str]:
     return sorted(p.stem for p in (ROOT / "puzzles").glob("*.json"))
 
 
-DIFFICULTIES = ("Starter", "Medium", "Hard")
+DIFFICULTIES = ("Tutorial", "Starter", "Medium", "Hard")
 
 
 def puzzle_catalog() -> list[dict]:

@@ -13,7 +13,7 @@
     <p>Pick a puzzle below. New here? Start with the one marked <b>Start here</b>.</p>
   </div>
   <div class="row">
-    {% set badge = {"Starter": "text-bg-success", "Medium": "text-bg-warning", "Hard": "text-bg-danger"} %}
+    {% set badge = {"Tutorial": "text-bg-info", "Starter": "text-bg-success", "Medium": "text-bg-warning", "Hard": "text-bg-danger"} %}
     {% for puzzle in catalog %}
     <div class="col-md-6 col-lg-4 mb-4">
       <a href="play.html?puzzle={{ puzzle.name | urlencode }}" class="text-decoration-none">
