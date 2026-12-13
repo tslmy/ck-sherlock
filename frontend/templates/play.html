@@ -6,14 +6,17 @@
 {% endblock %}
 {% block content %}
 <div class="container pt-4" id="controlPanel">
-  <h1>Puzzle: <span id="puzzleTitle"></span></h1>
-  <p class="fs-5 text-secondary mb-2"><span id="overall"></span> <button type="button" class="btn btn-link p-0 align-baseline" id="tourButton">Show me around</button></p>
+  <h1><span id="titleMode">Puzzle</span>: <span id="puzzleTitle"></span></h1>
+  <p class="fs-5 text-secondary mb-2"><span id="overall"></span> <button type="button" class="btn btn-link p-0 align-baseline" id="tourButton">Show me around</button> <a class="btn btn-link p-0 ms-2 align-baseline" id="modeSwitch" href="#"></a></p>
   <div class="alert alert-danger d-none" id="loadError" role="alert"></div>
   <div class="pt-2 pb-3" id="instruction">
     <p class="lead mb-2" id="goal">
       Your goal: find the <a href="https://chem.libretexts.org/Bookshelves/Physical_and_Theoretical_Chemistry_Textbook_Maps/Supplemental_Modules_(Physical_and_Theoretical_Chemistry)/Kinetics/03%3A_Rate_Laws/3.02%3A_Reaction_Mechanisms/3.2.01%3A_Elementary_Reactions">elementary steps</a>
       behind this reaction. Build them below and press <b>Plot</b>: we run the true mechanism and yours side by side, and score how closely your curves follow the true ones.
     </p>
+    <div class="alert alert-secondary d-none" id="sandboxNote" role="note">
+      <b>Sandbox.</b> Nothing here is scored or saved. Mix any of this puzzle's species, run as many experiments as you like, and plot any steps to see how their curves compare with the true ones.
+    </div>
     <div class="accordion" id="howToPlay">
       <div class="accordion-item">
         <h2 class="accordion-header">
@@ -68,7 +71,7 @@
         <button class="btn btn-outline-primary flex-fill" id="runExperimentButton" type="button">Run experiment</button>
         <button class="btn btn-primary flex-fill" disabled id="plotButton" type="button">Plot</button>
       </div>
-      <p class="small text-secondary mt-2 mb-0">Run experiment shows how the true mechanism behaves with this mix. Plot also runs your steps and scores them.</p>
+      <p class="small text-secondary mt-2 mb-0" id="plotHelp">Run experiment shows how the true mechanism behaves with this mix. Plot also runs your steps and scores them.</p>
       <div class="alert alert-danger small py-2 mt-2 d-none" id="inputErrors" role="alert"></div>
       <p class="small text-secondary pt-2" id="engineStatus" aria-live="polite"></p>
     </div>

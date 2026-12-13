@@ -6,6 +6,7 @@ import { initHints } from './hints.js'
 import { nextPuzzle, PASS_MARK, recordScore } from './progress.js'
 import { summarizeMatches } from './results.js'
 import { startTour, startTourOnFirstVisit } from './tour.js'
+import { isSandbox, playHref, tryLabel } from './sandbox.js'
 /* global $, Sortable, cheet, Worker */
 
 let puzzleData = null
@@ -15,6 +16,9 @@ const results = {} // jobID -> simulation result
 const pending = {} // jobID -> button to re-enable
 const benchRuns = [] // bench experiments, in the order they were run
 let runCount = 0
+let tryCount = 0
+// In the sandbox nothing is scored or saved; see sandbox.js.
+const sandbox = isSandbox(window.location.search)
 const SPINNER = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>'
 
 const emptyElementaryReaction = $(`
@@ -84,10 +88,11 @@ const finishJob = (jobID, result) => {
   if (!result.user) {
     pane.prepend('<div class="alert alert-warning">Your mechanism could not be simulated. Only the true curves are shown; see Messages for details.</div>')
   }
-  if (result.user) pane.prepend(verdict(result.score))
+  if (result.user && !sandbox) pane.prepend(verdict(result.score))
   // The verdict above already gives the score.
-  pane.find('.match-summary').text(summarizeMatches(result) ?? '')
-  $(`#${jobID}_nav`).text(`Score: ${result.score.toFixed(1)}%`)
+  if (!sandbox) pane.find('.match-summary').text(summarizeMatches(result) ?? '')
+  tryCount += 1
+  $(`#${jobID}_nav`).text(tryLabel(result, tryCount, sandbox))
   pending[jobID].prop('disabled', false).text('Plot')
   delete pending[jobID]
   if (currentViewType === 'info') setView('individual')
@@ -359,6 +364,16 @@ const loadPuzzle = async () => {
   return { name, puzzle: await response.json() }
 }
 
+/** Say which mode the page is in, and link to the other one. */
+const showMode = (name) => {
+  $('#modeSwitch').attr('href', playHref(name, !sandbox)).text(sandbox ? 'Back to the puzzle' : 'Open the sandbox')
+  if (!sandbox) return
+  $('#titleMode').text('Sandbox')
+  $('#goal').addClass('d-none')
+  $('#sandboxNote').removeClass('d-none')
+  $('#plotHelp').text('Run experiment shows how the true mechanism behaves with this mix. Plot also runs your steps, unscored.')
+}
+
 const sortableParams = { ghostClass: 'bg-info', chosenClass: 'bg-primary', animation: 150 }
 
 $(async () => {
@@ -372,7 +387,8 @@ $(async () => {
   puzzleData = loaded.puzzle
   puzzleName = loaded.name
   $('#puzzleTitle').text(loaded.name)
-  document.title = `Puzzle: ${loaded.name} | CKWatson`
+  document.title = `${sandbox ? 'Sandbox' : 'Puzzle'}: ${loaded.name} | CKWatson`
+  showMode(loaded.name)
   $('input[name="viewType"]').on('change', function () {
     setView($(this).val())
   })
@@ -387,6 +403,7 @@ $(async () => {
   cheet('c h e a t', cheat)
   const tutorial = puzzleData.difficulty === 'Tutorial'
   $('#tourButton').on('click', () => startTour(tutorial))
-  startTourOnFirstVisit(window.localStorage, tutorial)
+  // The tutorial's tour waits for a scored banner, which the sandbox never shows.
+  if (!sandbox) startTourOnFirstVisit(window.localStorage, tutorial)
   initHints(puzzleData, cheat)
 })
