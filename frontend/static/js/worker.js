@@ -3,6 +3,7 @@
 // module worker: Pyodide no longer supports classic workers.
 //
 // Messages in:  {type: 'run', id, request, puzzle}  (request and puzzle are JSON text)
+//               {type: 'experiment', id, request, puzzle}  (the true mechanism only)
 // Messages out: {type: 'status', text}
 //               {type: 'log', id, text}
 //               {type: 'result', id, result}  (result is JSON text)
@@ -39,10 +40,11 @@ ready.catch((error) => status(`Could not start the simulator: ${error.message}`)
 
 self.onmessage = async (event) => {
   const { type, id, request, puzzle } = event.data
-  if (type !== 'run') return
+  if (type !== 'run' && type !== 'experiment') return
   try {
     const browser = await ready
-    const result = browser.run(request, puzzle, (text) =>
+    const job = type === 'run' ? browser.run : browser.run_experiment
+    const result = job(request, puzzle, (text) =>
       self.postMessage({ type: 'log', id, text })
     )
     self.postMessage({ type: 'result', id, result })

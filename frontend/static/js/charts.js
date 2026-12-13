@@ -1,5 +1,6 @@
 /* global uPlot */
 import { speciesByMatch } from './results.js'
+import { runTables } from './bench.js'
 // Draws simulation results with uPlot. The true mechanism is a solid line and the
 // player's is a dashed line in the same colour.
 
@@ -13,6 +14,8 @@ const PALETTE = [
 const OVERFLOW = '#8a8a8a'
 const TRUE_COLOR = PALETTE[0]
 const USER_COLOR = PALETTE[1]
+/** The colour of the nth bench run, counted from 0. */
+export const runColor = (n) => PALETTE[n % PALETTE.length]
 const HEIGHT = 260
 
 /** A tick label with three significant figures, so 2e-10 does not read as 0. */
@@ -85,4 +88,32 @@ export function drawCombined (container, result) {
   })
   // eslint-disable-next-line new-cap, no-new
   new uPlot(options, data, container)
+}
+
+/**
+ * Bench runs: one chart per species, one solid line per run, all on one time
+ * axis. `runs` is a list of {label, color, result}; with `logTime` the time axis
+ * is logarithmic.
+ */
+export function drawRuns (container, runs, { logTime = false } = {}) {
+  container.replaceChildren()
+  if (!runs.length) return
+  const { species, time_unit: timeUnit } = runs[0].result
+  // One table per run on a shared time axis, then merged by time with uPlot.join:
+  // run r's species s ends up at index 1 + r * species.length + s.
+  const joined = uPlot.join(runTables(runs.map(({ result }) => result), { logTime }))
+  const grid = document.createElement('div')
+  grid.className = 'chart-grid'
+  container.appendChild(grid)
+  species.forEach((name, s) => {
+    const cell = document.createElement('div')
+    grid.appendChild(cell)
+    const options = baseOptions(name, cell.clientWidth, HEIGHT, timeUnit)
+    if (logTime) options.scales.x.distr = 3
+    options.series = [{ label: 'time', value: (u, v) => fmt(v) }]
+      .concat(runs.map(({ label, color }) => ({ ...line(label, color, false), spanGaps: true })))
+    const data = [joined[0]].concat(runs.map((run, r) => joined[1 + r * species.length + s]))
+    // eslint-disable-next-line new-cap, no-new
+    new uPlot(options, data, cell)
+  })
 }
