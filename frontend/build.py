@@ -38,7 +38,7 @@ def render_pages(out: Path) -> None:
         autoescape=select_autoescape(),
         keep_trailing_newline=True,
     )
-    for page in ("index", "play", "create"):
+    for page in ("index", "play"):
         html = env.get_template(f"{page}.html").render(
             page=page, versions=VERSIONS, puzzle_names=puzzle_names()
         )
