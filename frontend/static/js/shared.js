@@ -54,21 +54,14 @@ export function describeImbalance (atomsArray) {
 }
 
 /**
- * Show or clear the explanation under a row's controls.
+ * Remember why a row is unbalanced; checkOverallBalance lists these under the table.
  * @param {jQuery} row
  * @param {string} message
  */
 function showImbalance (row, message) {
-  const cell = row.children('td').last()
-  let note = cell.children('.invalid-feedback')
-  if (!message) {
-    note.remove()
-    return
-  }
-  if (note.length === 0) {
-    note = $('<div class="invalid-feedback d-block" role="alert"></div>').appendTo(cell)
-  }
-  note.text(message)
+  const [r1, r2, p1, p2] = $('td>select', row).toArray().map((s) => s.value)
+  const text = `${[r1, r2].filter(Boolean).join(' + ')} = ${[p1, p2].filter(Boolean).join(' + ')}`
+  row.data('imbalance', message ? `${text}: ${message}` : '')
 }
 
 /**
@@ -115,6 +108,10 @@ export function checkBalance (row) {
  * @param {string} buttonSelector
  */
 export function checkOverallBalance (buttonSelector) {
+  const notes = $('#elementaryReactionsTbody>tr.bg-danger-subtle')
+    .toArray()
+    .map((row) => $('<div></div>').text($(row).data('imbalance') || ''))
+  $('#balanceFeedback').empty().append(notes)
   if (
     $('#elementaryReactionsTbody>tr.bg-danger-subtle').length === 0 &&
     $('#elementaryReactionsTbody>tr.bg-success-subtle').length > 0
