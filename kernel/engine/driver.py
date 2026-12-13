@@ -43,7 +43,14 @@ def run_true_experiment(
     puzzle: puzzle_class.puzzle,
     condition: condition_class.Condition,
     diag=False,
+    report: Optional[dict] = None,
 ) -> np.ndarray:
+    """
+    Simulate the puzzle's true mechanism.
+
+    If `report` is a dict, it receives "seconds_per_time_unit": how many seconds one
+    time unit stands for when the puzzle has published kinetics, else None.
+    """
     logger = logging.getLogger(job_id).getChild("run_true_experiment")
     logger.info("            First, pre-equilibrate every reagent:")
     for reagent_name, mechanism in puzzle.reagent_dict.items():
@@ -75,6 +82,14 @@ def run_true_experiment(
         "            Now we can finally let the actual reaction happen -- let's pour everything into the beaker:"
     )
     equilibrate(job_id, true_model, diag=diag)  # the magical math happens
+    if true_model.time_unit is not None:
+        logger.info(
+            "            With published kinetics at %g K, one time unit is %.3g s.",
+            true_model.temp,
+            true_model.time_unit,
+        )
+    if report is not None:
+        report["seconds_per_time_unit"] = true_model.time_unit
 
     data = [
         ["Starting Concentrations (mol)"] + starting_concentrations,

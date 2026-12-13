@@ -69,12 +69,15 @@ def run_experiments(
     puzzle_definition: dict,
     temperature: float,
     diag: bool = False,
+    report: dict | None = None,
 ) -> tuple[np.ndarray, np.ndarray | None, float]:
     """
     Run the true mechanism and the player's proposed mechanism.
 
     Returns the true data, the player's data (None if their model failed) and the
     score. Each data array has time in row 0 and one row per species after it.
+    If `report` is a dict, it receives "seconds_per_time_unit" (None unless the
+    puzzle has published kinetics).
     """
     logger = logging.getLogger(data["jobID"]).getChild("run_experiments")
     temperature = read_number(temperature, "The reaction temperature")
@@ -204,7 +207,7 @@ def run_experiments(
 
     logger.info("             simulating...")
     true_data: np.ndarray = run_true_experiment(
-        data["jobID"], this_puzzle, this_condition, diag=diag
+        data["jobID"], this_puzzle, this_condition, diag=diag, report=report
     )
     logger.info("         (b) User Model then:")
 
@@ -241,12 +244,15 @@ def simulate(
 
     `data` is the request the play page builds (jobID, reactions, temperature,
     conditions). The result holds the species names in index order, one shared time
-    axis, the true and the player's concentrations per species (the player's are
-    None if their model failed) and the score in percent.
+    axis (in seconds when `time_unit` is "s"), the true and the player's
+    concentrations per species (the player's are None if their model failed) and
+    the score in percent.
     """
+    report: dict = {}
     true_data, user_data, score = run_experiments(
-        data, puzzle_definition, data["temperature"]
+        data, puzzle_definition, data["temperature"], report=report
     )
+    seconds_per_time_unit = report.get("seconds_per_time_unit")
     if user_data is not None:
         # Put both runs on the player's time axis, as the plots always did.
         true_data = align.make_same_length(data["jobID"], true_data, user_data)
@@ -258,7 +264,9 @@ def simulate(
     )
     return {
         "species": species,
-        "time": true_sampled[0].tolist(),
+        # In seconds for a puzzle with published kinetics, else in time units.
+        "time": (true_sampled[0] * (seconds_per_time_unit or 1.0)).tolist(),
+        "time_unit": "s" if seconds_per_time_unit else None,
         "true": true_sampled[1:].tolist(),
         "user": user_data[:, ::stride][1:].tolist() if user_data is not None else None,
         "score": float(score),
