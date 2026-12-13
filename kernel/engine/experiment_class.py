@@ -10,6 +10,7 @@ import numpy as np
 import numpy.ma as ma
 from tabulate import tabulate
 
+from kernel.data import kinetics as KINETICS
 from kernel.data.reaction_mechanism_class import reaction_mechanism
 from . import handy_functions as HANDY
 
@@ -50,6 +51,17 @@ class Experiment:
     RATE_CONSTANT_EXTRACTION_START_POINT = 0.0
     RATE_CONSTANT_EXTRACTION_END_POINT = 12.0
 
+    # With published kinetics, time is rescaled so that half of the reaction is
+    # over after this many time units, whatever the real speed.
+    KINETICS_HALF_TIME = 10.0
+    # Radical concentrations can be 1e-15 of the reagents', so the solver's
+    # absolute tolerance must sit far below them.
+    KINETICS_ABSERR = 1.0e-30
+    # Radicals keep the Keq of each step from settling, so the plateau search
+    # would always run all max_Keq_steps windows. One window, 30 half-times,
+    # shows the whole reaction.
+    KINETICS_MAX_KEQ_STEPS = 1
+
     reaction_profile: np.ndarray
 
     def __init__(
@@ -60,6 +72,7 @@ class Experiment:
         rxn_profile: Optional[np.ndarray] = None,
         Keq_threshold: Optional[float] = None,
         mass_balance_threshold: Optional[float] = None,
+        stiff: Optional[bool] = None,
     ):
         # required puzzle variables
         self.species_array = input_reaction_mechanism.get_name_set()
@@ -96,6 +109,20 @@ class Experiment:
         self.species_energy_array = input_reaction_mechanism.get_energy_set()
 
         self.activated_energy_array = input_reaction_mechanism.transition_state_energies
+        # Published rate parameters, if the mechanism has them (see kernel/data/kinetics.py).
+        self.kinetics: Optional[KINETICS.Kinetics] = getattr(
+            input_reaction_mechanism, "kinetics", None
+        )
+        # Seconds per time unit; set when the published kinetics are used.
+        self.time_unit: Optional[float] = None
+        # A stiff experiment has radicals at tiny concentrations, as a puzzle with
+        # published kinetics does. The player's model of such a puzzle passes
+        # stiff=True, since it has no kinetics of its own.
+        stiff = self.kinetics is not None if stiff is None else stiff
+        self.abserr = Experiment.KINETICS_ABSERR if stiff else Experiment.abserr
+        self.max_Keq_steps = (
+            Experiment.KINETICS_MAX_KEQ_STEPS if stiff else Experiment.max_Keq_steps
+        )
         self.reactant_energy_array = None
         self.product_energy_array = None
 
@@ -222,6 +249,9 @@ class Experiment:
         """
         Calculates the rate constants for each reaction; using the species energy, the activated energy.
         """
+        if self.kinetics is not None:
+            self.find_published_rate_constants()
+            return
         # create the Er and Ep from the provided Es
         self.find_Er()
         self.find_Ep()
@@ -245,12 +275,57 @@ class Experiment:
             self.reactant_rate_constants / self.product_rate_constants
         )
 
+    def find_published_rate_constants(self):
+        """
+        Take the rate constants from the published kinetics at this temperature.
+
+        The forward rates come from the Arrhenius parameters, the reverse rates from
+        the real equilibrium constants. Time is then rescaled so that half of the
+        reaction is over after KINETICS_HALF_TIME units.
+        """
+        equilibrium_constants = self.kinetics.equilibrium_constants(
+            self.coefficient_array, self.temp
+        )
+        if self.time_unit is None:
+            per_second = KINETICS.make_rate_function(
+                self.coefficient_array,
+                self.reactant_coefficient_array,
+                self.product_coefficient_array,
+                self.kinetics.channels(self.reactant_coefficient_array, self.temp, 1.0),
+                equilibrium_constants,
+            )
+            half_time = KINETICS.half_reaction_time(
+                per_second, self.coefficient_array, self.reaction_profile[0]
+            )
+            self.time_unit = half_time / Experiment.KINETICS_HALF_TIME
+        self.rate_channels = self.kinetics.channels(
+            self.reactant_coefficient_array, self.temp, self.time_unit
+        )
+        owners, constants, needs_m, efficiencies = self.rate_channels
+        # For the log: [M] counts as 1 here.
+        self.reactant_rate_constants = np.bincount(
+            owners, weights=constants, minlength=self.number_of_reactions
+        )
+        self.product_rate_constants = (
+            self.reactant_rate_constants / equilibrium_constants
+        )
+        self.theoretical_Keq_array = equilibrium_constants
+
     def find_reaction_rate_function(self):
         """
         Creates a reaction rate function based on the reactant and product rate constants.
         This function calculates the reaction rate for each elementary reaction based on the concentrations
         of the reactants and products.
         """
+        if self.kinetics is not None:
+            self.reaction_rate_function = KINETICS.make_rate_function(
+                self.coefficient_array,
+                self.reactant_coefficient_array,
+                self.product_coefficient_array,
+                self.rate_channels,
+                self.theoretical_Keq_array,
+            )
+            return
 
         def reaction_rate(conc):
             reactant_rates = self.reactant_rate_constants * np.prod(
@@ -346,7 +421,7 @@ class Experiment:
 
         # the 'calculation' loop
         logger.info("				Calculating... ")
-        for current_Keq_step in range(1, Experiment.max_Keq_steps + 1):
+        for current_Keq_step in range(1, self.max_Keq_steps + 1):
 
             # if the time_array is not empty then we want to continue from the end of it, otherwise start at 0
             start_time = self.time_array[-1] if (self.time_array is not None) else 0
@@ -362,7 +437,7 @@ class Experiment:
                     ode_conc,
                     self.time_slicee,
                     full_output=diagnostic_output,
-                    atol=Experiment.abserr,
+                    atol=self.abserr,
                     rtol=Experiment.relerr,
                     ixpr=True,
                 )
@@ -371,7 +446,7 @@ class Experiment:
                     condition_elementary,
                     ode_conc,
                     self.time_slicee,
-                    atol=Experiment.abserr,
+                    atol=self.abserr,
                     rtol=Experiment.relerr,
                 )
             # only compare the previous Keq with the current Keq if we have a previous Keq
@@ -425,9 +500,10 @@ class Experiment:
             ode_conc = self.reaction_profile[-1, :]
         # if we don't break from the loop then we didn't reach a 'plateau' as defined by our
         else:
-            HANDY.warning(
-                "				We reached our max_Keq_steps without finding an 'appropriate' Keq"
-            )
+            if self.max_Keq_steps > 1:
+                HANDY.warning(
+                    "				We reached our max_Keq_steps without finding an 'appropriate' Keq"
+                )
 
     def slice_array_by_time(
         self,

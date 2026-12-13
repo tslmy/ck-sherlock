@@ -6,6 +6,7 @@ from tabulate import tabulate
 
 from kernel.data import (
     condition_class,
+    kinetics,
     puzzle_class,
     reaction_mechanism_class,
     solution_class,
@@ -77,6 +78,12 @@ def run_experiments(
     logger.info(
         "        %i species are involved. They are: %s", num_mol, " ".join(species_list)
     )
+    # Published rate parameters, if the puzzle has them.
+    puzzle_kinetics = (
+        kinetics.Kinetics.from_dict(puzzle_definition["kinetics"], species_list)
+        if "kinetics" in puzzle_definition
+        else None
+    )
     #           (1.2) data about the reagents, used in pre-equilibrium computations:
     #         - - - - - - - - - - - - - - -
     logger.info("    (0) Pre-equilibration data:")
@@ -97,11 +104,13 @@ def run_experiments(
                     puzzle_definition,
                     reagent,
                     species_list,
+                    puzzle_kinetics,
                 ),
             )
             for reagent, PERsToggles in puzzle_definition["reagentPERs"].items()
         ],
         Ea=puzzle_definition.get("transition_state_energies", None),
+        kinetics=puzzle_kinetics,
     )
     logger.info("    (1) Puzzle Instance successfully created.")
     #    (2) Instance of the Condition class:
@@ -237,6 +246,7 @@ def make_reaction_mechanism_for_reagent(
     puzzle_definition: dict,
     reagent: str,
     species_list: list[str],
+    puzzle_kinetics: kinetics.Kinetics | None = None,
 ):
     """
     Make a reaction mechanism for the natural reaction of the reagent when sitting idle in a canister/beaker.
@@ -254,6 +264,7 @@ def make_reaction_mechanism_for_reagent(
         )
         if is_involved
     ]
+    rows = [i for i, is_involved in enumerate(is_each_involved) if is_involved]
     if not pre_equl_elem_rxns:
         logger.info(
             f'            For the reagent #{reagent_id} "{reagent}", no pre-equilibration is needed.'
@@ -293,5 +304,10 @@ def make_reaction_mechanism_for_reagent(
         reagent_species_list,
         pre_equl_elem_rxns,
         puzzle_definition["energy_dict"],
+        kinetics=(
+            puzzle_kinetics.subset(rows, reagent_species_list)
+            if puzzle_kinetics is not None and rows
+            else None
+        ),
     )
     return reaction_mechanism
