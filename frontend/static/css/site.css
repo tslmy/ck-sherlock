@@ -46,3 +46,9 @@
   vertical-align: middle;
   margin-right: 0.5rem;
 }
+
+.star-total {
+  font-size: 2rem;
+  line-height: 1;
+  color: var(--bs-warning-text-emphasis);
+}
