@@ -1,7 +1,6 @@
 {
     "difficulty": "Medium",
     "overall": "C2H6 → C2H4 + H2, with some CH4",
-    "par": 4,
     "coefficient_dict": {
         "C2H6": 0,
         "CH4": 3,
@@ -65,6 +64,15 @@
             0.0,
             -1.0,
             0.0
+        ],
+        [
+            0.0,
+            1.0,
+            0.0,
+            0.0,
+            -2.0,
+            1.0,
+            0.0
         ]
     ],
     "reagents": [
@@ -76,12 +84,13 @@
             false,
             false,
             false,
+            false,
             false
         ]
     },
     "temperature": 900.0,
     "kinetics": {
-        "source": "Rates and thermo: GRI-Mech 3.0 (Smith et al., http://combustion.berkeley.edu/gri-mech/), as shipped with Cantera (gri30.yaml), reactions 158, 165, 74, 78 and 76 (numbered from 1): the Rice-Herzfeld chain. GRI-Mech has eight more reactions among these species; the largest, 2 CH3 <=> C2H5 + H, is left out because the player's rate fit cannot pin down the initiation step next to it.",
+        "source": "Rates and thermo: GRI-Mech 3.0 (Smith et al., http://combustion.berkeley.edu/gri-mech/), as shipped with Cantera (gri30.yaml), reactions 158, 165, 74, 78, 76 and 159 (numbered from 1). GRI-Mech has seven more reactions among these species; together they change no curve by more than 3.3% of its peak at 900 K.",
         "thermo": {
             "C2H6": {
                 "model": "NASA7",
@@ -374,6 +383,15 @@
                         "C2H6": 3.0,
                         "CH4": 2.0,
                         "H2": 2.0
+                    }
+                }
+            ],
+            [
+                {
+                    "rate-constant": {
+                        "A": 6840000000000.0,
+                        "b": 0.1,
+                        "Ea": 44350.4
                     }
                 }
             ]
