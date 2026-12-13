@@ -896,8 +896,9 @@ class Experiment:
             if isinstance(light_flow, np.ndarray):
                 light_flow = np.hstack([light_flow, light_flow @ total])
 
-        rate_constants = None
-        for _ in range(Experiment.KNOWN_KEQ_FIT_PASSES):
+        def species_scale(rate_constants: Optional[np.ndarray]) -> np.ndarray:
+            """How much moves through each species: by concentration at first,
+            then by the flow that these rate constants imply."""
             if rate_constants is None:
                 scale = np.abs(concentrations).max(axis=0)
             else:
@@ -907,8 +908,12 @@ class Experiment:
                 scale = (flow.sum(axis=1) + light_flow).max(axis=0)
             # A species that neither changes nor carries flow tells nothing;
             # give it the largest scale so it cannot dominate.
-            scale = np.where(scale > 0, scale, scale.max() if scale.max() > 0 else 1.0)
-            weight = 1.0 / scale
+            return np.where(scale > 0, scale, scale.max() if scale.max() > 0 else 1.0)
+
+        rate_constants = None
+        passes = []
+        for _ in range(Experiment.KNOWN_KEQ_FIT_PASSES):
+            weight = 1.0 / species_scale(rate_constants)
             design = np.stack(
                 [
                     (
@@ -924,7 +929,16 @@ class Experiment:
             norms[norms == 0] = 1.0
             solution, _ = nnls(design / norms, (change * weight).ravel())
             rate_constants = solution / norms
+            passes.append(rate_constants)
 
+        # The passes need not settle: on a radical chain they can swing between
+        # two fits. Keep the pass that fits best under the weights it implies.
+        rate_constants = min(
+            passes,
+            key=lambda k: weighted_misfit(
+                k, driving_force, change, coefficients, species_scale(k)
+            ),
+        )
         self.reactant_rate_constants = rate_constants
         self.product_rate_constants = rate_constants / equilibrium_constants
         self.theoretical_Keq_array = equilibrium_constants
@@ -1020,3 +1034,18 @@ class Experiment:
             self.time_array = self.time_array[:cutoff]
             self.reaction_profile = self.reaction_profile[:cutoff]
         return cutoff
+
+
+def weighted_misfit(
+    rate_constants: np.ndarray,
+    driving_force: np.ndarray,
+    change: np.ndarray,
+    coefficients: np.ndarray,
+    scale: np.ndarray,
+) -> float:
+    """
+    How far the curves these forward rate constants predict are from the measured
+    change, each species divided by its scale (see the known-Keq fit).
+    """
+    predicted = (driving_force * rate_constants) @ coefficients
+    return float(np.sum(((predicted - change) / scale) ** 2))
