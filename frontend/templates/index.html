@@ -12,6 +12,26 @@
     <hr class="my-4" />
     <p class="mb-0">Pick a puzzle below. New here? Start with the one marked <b>Start here</b>.</p>
   </div>
+  <div class="accordion mb-4" id="realKinetics">
+    <div class="accordion-item">
+      <h2 class="accordion-header">
+        <button class="accordion-button collapsed py-2" type="button" data-bs-toggle="collapse" data-bs-target="#realKineticsBody" aria-expanded="false" aria-controls="realKineticsBody">
+          How this differs from real kinetics
+        </button>
+      </h2>
+      <div id="realKineticsBody" class="accordion-collapse collapse" data-bs-parent="#realKinetics">
+        <div class="accordion-body">
+          <p>CKWatson keeps the heart of real kinetics: run experiments, propose elementary steps, and fit them to the data. Real work is harder in a few ways.</p>
+          <ul class="mb-0">
+            <li><b>Here you see every curve.</b> A real run usually tracks one or two signals, such as the colour of Br<sub>2</sub> or the total pressure, and the readings are noisy. Short-lived intermediates such as Br atoms are rarely measured directly. CKWatson draws every species, with no noise.</li>
+            <li><b>Chemists usually find the rate law first.</b> They change one starting amount at a time (the method of initial rates) to find the order in each species, such as rate ∝ [H<sub>2</sub>][Br<sub>2</sub>]<sup>½</sup> at the start of the H<sub>2</sub> + Br<sub>2</sub> reaction. Only then do they propose steps that explain it. You can do the same here by changing one amount between experiments.</li>
+            <li><b>A good fit is not proof.</b> Matching the data shows that a mechanism is consistent with it, and more than one mechanism can fit. Chemists favour the simplest one and test it further, for example with isotope labelling or by trapping radicals.</li>
+            <li><b>Here there is one right answer.</b> Each puzzle is built from one mechanism. You solve it by matching the curves, but the hints and the star for leaving out extra steps compare your steps with that one mechanism.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
   <div class="row">
     {% set badge = {"Tutorial": "text-bg-info", "Starter": "text-bg-success", "Medium": "text-bg-warning", "Hard": "text-bg-danger"} %}
     {% for puzzle in catalog %}
