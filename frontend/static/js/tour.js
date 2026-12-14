@@ -2,7 +2,7 @@
 // A guided first run with driver.js (https://driverjs.com/). On the tutorial
 // puzzle the player builds the answer step by step; elsewhere it is a short tour.
 
-const SEEN_KEY = 'ck-sherlock-tour-seen'
+const SEEN_KEY = 'kinetective-tour-seen'
 
 const overview = {
   element: '#overall',

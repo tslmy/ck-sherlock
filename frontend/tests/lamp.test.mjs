@@ -33,7 +33,7 @@ test('half time is when half of the total change is done', () => {
   assert.equal(halfTime(run(100)), 100)
 })
 
-test('Holmes mentions the lamp only for a slow run in the dark of a light-driven puzzle', () => {
+test('The game mentions the lamp only for a slow run in the dark of a light-driven puzzle', () => {
   const twoDays = 2 * 24 * 3600
   assert.equal(tooDim(bromine, false, run(twoDays)), true)
   assert.equal(tooDim(bromine, true, run(twoDays)), false)

@@ -10,7 +10,7 @@ import { stepKey } from './hints.js'
 import { toStep } from './stars.js'
 
 /** Where a puzzle's counted plots are kept. */
-export const plotsKey = (puzzle) => `ck-sherlock-plots:${puzzle}`
+export const plotsKey = (puzzle) => `kinetective-plots:${puzzle}`
 
 /**
  * One string per plot that would show something new: the player's steps (in any

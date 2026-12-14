@@ -1,7 +1,7 @@
 // Best scores per puzzle, kept in the browser, without a DOM so it can be tested in Node.
 
 /** Where the best scores are kept. */
-export const PROGRESS_KEY = 'ck-sherlock-progress'
+export const PROGRESS_KEY = 'kinetective-progress'
 /** A score at or above this solves a puzzle. */
 export const PASS_MARK = 95
 

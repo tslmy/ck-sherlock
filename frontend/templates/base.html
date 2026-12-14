@@ -7,7 +7,7 @@
       // The gas lamp is the theme (see static/js/lamp.js). Set it before the page
       // is drawn, so a dark page doesn't flash white.
       try {
-        var lamp = localStorage.getItem('ck-sherlock-lamp')
+        var lamp = localStorage.getItem('kinetective-lamp')
       } catch (e) {}
       var lit = lamp ? lamp === 'lit' : !matchMedia('(prefers-color-scheme: dark)').matches
       document.documentElement.setAttribute('data-bs-theme', lit ? 'light' : 'dark')
@@ -65,7 +65,7 @@
             </button>
           </div>
           <div class="nav-item">
-            <a class="nav-link" href="https://github.com/ckwatson/ckwatson">
+            <a class="nav-link" href="https://github.com/tslmy/kinetective">
               <img src="static/github.svg" class="github-mark" alt="Kinetective on GitHub" width="24" height="24" />
             </a>
           </div>

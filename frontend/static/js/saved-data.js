@@ -1,11 +1,11 @@
 // Starting over: forgetting what the game keeps in this browser, without a DOM,
 // so it can be tested in Node. Everything the game keeps starts with PREFIX:
-//   ck-sherlock-progress       best score per puzzle (progress.js)
-//   ck-sherlock-stars          most stars per puzzle (stars.js)
-//   ck-sherlock-bench:<name>   a puzzle's experiment runs (bench-store.js)
-//   ck-sherlock-plots:<name>   a puzzle's plots counted toward par (plots.js)
-//   ck-sherlock-tour-seen      the tour has run once (tour.js)
-//   ck-sherlock-lamp           the gas lamp, lit or out (lamp.js, base.html)
+//   kinetective-progress       best score per puzzle (progress.js)
+//   kinetective-stars          most stars per puzzle (stars.js)
+//   kinetective-bench:<name>   a puzzle's experiment runs (bench-store.js)
+//   kinetective-plots:<name>   a puzzle's plots counted toward par (plots.js)
+//   kinetective-tour-seen      the tour has run once (tour.js)
+//   kinetective-lamp           the gas lamp, lit or out (lamp.js, base.html)
 // Hints taken are not kept, so a reload already forgets them.
 
 import { benchKey } from './bench-store.js'
@@ -13,7 +13,7 @@ import { plotsKey } from './plots.js'
 import { PROGRESS_KEY } from './progress.js'
 import { STARS_KEY } from './stars.js'
 
-export const PREFIX = 'ck-sherlock-'
+export const PREFIX = 'kinetective-'
 
 /** Take `name` out of the {puzzle: value} record under `key`; drop the record once it is empty. */
 const forgetIn = (storage, key, name) => {
