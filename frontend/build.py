@@ -3,7 +3,7 @@
 The site needs no server: pages are rendered here once, puzzles are copied as
 JSON, and the simulation code is zipped for the Pyodide worker to run in the
 browser. Every URL in the output is relative, so the site works from any
-folder, such as https://<user>.github.io/ckwatson/.
+folder, such as https://<user>.github.io/kinetective/.
 """
 
 import json

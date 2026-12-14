@@ -9,7 +9,7 @@
 import { stepKey } from './hints.js'
 
 /** Where the most stars per puzzle are kept. */
-export const STARS_KEY = 'ck-sherlock-stars'
+export const STARS_KEY = 'kinetective-stars'
 
 /** A step counts as visible when taking it out moves the score by this many points. */
 export const VISIBLE_CHANGE = 0.5

@@ -45,13 +45,13 @@ test('removing the last run forgets the puzzle', () => {
   const storage = memoryStorage()
   saveRuns(storage, 'Bromine', [run(1)])
   saveRuns(storage, 'Bromine', [])
-  assert.equal(storage.getItem('ck-sherlock-bench:Bromine'), null)
+  assert.equal(storage.getItem('kinetective-bench:Bromine'), null)
 })
 
 test('unreadable storage counts as no runs', () => {
   const storage = memoryStorage()
-  storage.setItem('ck-sherlock-bench:Bromine', '{not json')
+  storage.setItem('kinetective-bench:Bromine', '{not json')
   assert.deepEqual(loadRuns(storage, 'Bromine'), [])
-  storage.setItem('ck-sherlock-bench:Bromine', JSON.stringify([{ number: 'x' }, run(2)]))
+  storage.setItem('kinetective-bench:Bromine', JSON.stringify([{ number: 'x' }, run(2)]))
   assert.equal(loadRuns(storage, 'Bromine').length, 1)
 })

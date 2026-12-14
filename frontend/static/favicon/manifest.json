@@ -1,5 +1,6 @@
 {
- "name": "App",
+ "name": "Kinetective",
+ "short_name": "Kinetective",
  "icons": [
   {
    "src": "android-icon-36x36.png",

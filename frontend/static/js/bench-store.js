@@ -2,7 +2,7 @@
 // Without a DOM, so it can be tested in Node.
 
 /** Where a puzzle's runs are kept. */
-export const benchKey = (puzzle) => `ck-sherlock-bench:${puzzle}`
+export const benchKey = (puzzle) => `kinetective-bench:${puzzle}`
 
 /** What is kept of a run: its number, whether it is shown, its mix and result. */
 const stored = ({ number, shown, mix, result }, withResult) =>

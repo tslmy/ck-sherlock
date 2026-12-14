@@ -1,7 +1,7 @@
 [project]
 name = "ckwatson"
 version = "0.1.0"
-description = "CKWatson, a chemical kinetics game that runs in the browser."
+description = "Kinetective, a chemical kinetics game that runs in the browser."
 requires-python = ">=3.13"
 dependencies = [
     "numpy>=2.1",

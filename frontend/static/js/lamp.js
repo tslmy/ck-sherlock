@@ -3,11 +3,11 @@
 // kinetics list light-driven steps runs them only while the lamp is lit; the
 // lamp is read when a run starts.
 
-const KEY = 'ck-sherlock-lamp'
+const KEY = 'kinetective-lamp'
 const DAY = 24 * 60 * 60
 
-/** Holmes's free hint when a run in the dark goes nowhere. */
-export const DIM_HINT = '“Rather dim in here, Watson.” (Free: it is about the lamp, not the chemistry.)'
+/** The game's free hint when a run in the dark goes nowhere. */
+export const DIM_HINT = '“Rather dim in here.” (Free: it is about the lamp, not the chemistry.)'
 
 /** Whether the lamp is lit: as last set in this browser, else lit unless the system prefers dark. */
 export function storedLamp (storage, prefersDark) {
@@ -37,7 +37,7 @@ export function halfTime ({ time, true: rows }) {
 }
 
 /**
- * Whether Holmes should mention the lamp: it was out, the puzzle has steps that
+ * Whether the game should mention the lamp: it was out, the puzzle has steps that
  * light drives, and half of the run took over a day.
  */
 export function tooDim (puzzle, lit, result) {

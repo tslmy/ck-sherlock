@@ -54,7 +54,7 @@ test('starting a puzzle over forgets its runs, plots, score and stars, and nothi
   assert.equal(loadProgress(storage).Ethane, 97)
   assert.equal(loadStars(storage).Ethane, 2)
   assert.equal(storedLamp(storage, false), false)
-  assert.equal(storage.getItem('ck-sherlock-tour-seen'), '1')
+  assert.equal(storage.getItem('kinetective-tour-seen'), '1')
   assert.equal(storage.getItem('another-site-setting'), 'keep me')
 })
 
@@ -62,7 +62,7 @@ test('starting the last played puzzle over leaves no empty records behind', () =
   const storage = played()
   forgetPuzzle(storage, 'Bromine')
   forgetPuzzle(storage, 'Ethane')
-  assert.deepEqual(Object.keys(storage.items).sort(), ['another-site-setting', 'ck-sherlock-lamp', 'ck-sherlock-tour-seen'])
+  assert.deepEqual(Object.keys(storage.items).sort(), ['another-site-setting', 'kinetective-lamp', 'kinetective-tour-seen'])
 })
 
 test('starting a puzzle that was never played over changes nothing', () => {
@@ -80,7 +80,7 @@ test('forgetting everything clears all the game keeps, and only that', () => {
 })
 
 test('unreadable records and blocked storage do not throw', () => {
-  const storage = memoryStorage({ 'ck-sherlock-progress': '{not json', 'ck-sherlock-stars': '[1]' })
+  const storage = memoryStorage({ 'kinetective-progress': '{not json', 'kinetective-stars': '[1]' })
   assert.equal(forgetPuzzle(storage, 'Bromine'), true)
   const blocked = { length: 1, key: () => { throw new Error('SecurityError') }, removeItem: () => { throw new Error('SecurityError') } }
   assert.equal(forgetPuzzle(blocked, 'Bromine'), false)

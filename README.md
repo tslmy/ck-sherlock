@@ -1,32 +1,32 @@
-# <img width="20" alt="logo" src="frontend/static/favicon/favicon-96x96.png" /> CKWatson
+# <img width="20" alt="logo" src="frontend/static/favicon/favicon-96x96.png" /> Kinetective
 [![JavaScript Style Guide](https://img.shields.io/badge/code_style-standard-brightgreen.svg)](https://standardjs.com)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![pre-commit](https://img.shields.io/badge/pre--commit-enabled-brightgreen?logo=pre-commit&logoColor=white)](https://github.com/pre-commit/pre-commit)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 ![Coverage Status](coverage.svg)
-![License](https://img.shields.io/github/license/ckwatson/ckwatson)
+![License](https://img.shields.io/github/license/tslmy/kinetective)
 
-CKWatson is an educational game about [chemical kinetics][ck]. The game is organized in "puzzles". Each puzzle starts off with a few reactants.
+Kinetective is an educational game about [chemical kinetics][ck]. The game is organized in "puzzles". Each puzzle starts off with a few reactants.
 Within a given set of all substances possibly present, the player's goal is to figure out all [elementary reactions][er] involved with the chemical process when the reactants are mixed together.
 
-> Elementary [reactions], my dear Watson!
+> The answer is elementary.
 
 <img width="1000" alt="image" src="https://github.com/user-attachments/assets/35aef8ab-2a1e-4661-8677-9112d2142b6f" />
 
 [ck]: https://chem.libretexts.org/Bookshelves/General_Chemistry/Map%3A_Chemistry_-_The_Central_Science_(Brown_et_al.)/14%3A_Chemical_Kinetics
 [er]: https://chem.libretexts.org/Bookshelves/Physical_and_Theoretical_Chemistry_Textbook_Maps/Supplemental_Modules_(Physical_and_Theoretical_Chemistry)/Kinetics/03%3A_Rate_Laws/3.02%3A_Reaction_Mechanisms/3.2.01%3A_Elementary_Reactions
 
-([play it](https://tslmy.github.io/ckwatson/))
+([play it](https://tslmy.github.io/kinetective/))
 
 ## Running it
 
-CKWatson is a static site: the simulation runs in your browser, in [Pyodide](https://pyodide.org/) (Python compiled to WebAssembly), so there is no server to run.
+Kinetective is a static site: the simulation runs in your browser, in [Pyodide](https://pyodide.org/) (Python compiled to WebAssembly), so there is no server to run.
 
 You need [`uv`](https://docs.astral.sh/uv/), and [`just`](https://github.com/casey/just) for convenience (`brew install just uv` on macOS). Then:
 
 ```shell
-git clone https://github.com/ckwatson/ckwatson.git
-cd ckwatson
+git clone https://github.com/tslmy/kinetective.git
+cd kinetective
 just serve
 ```
 
