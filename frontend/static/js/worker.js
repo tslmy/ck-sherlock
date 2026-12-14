@@ -1,5 +1,5 @@
 /* global self */
-// Runs the CKWatson kernel in Pyodide, off the page's main thread. This is a
+// Runs the Kinetective kernel in Pyodide, off the page's main thread. This is a
 // module worker: Pyodide no longer supports classic workers.
 //
 // Messages in:  {type: 'run', id, request, puzzle}  (request and puzzle are JSON text)

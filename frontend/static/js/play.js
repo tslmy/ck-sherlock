@@ -591,7 +591,7 @@ $(async () => {
   puzzleName = loaded.name
   const title = puzzleData.title || loaded.name
   $('#puzzleTitle').text(title)
-  document.title = `${title} | CKWatson`
+  document.title = `${title} | Kinetective`
   $('input[name="viewType"]').on('change', function () {
     setView($(this).val())
   })

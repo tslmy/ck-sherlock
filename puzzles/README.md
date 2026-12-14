@@ -1,4 +1,4 @@
-# CKWatson puzzles
+# Kinetective puzzles
 
 Each `*.json` file is one puzzle, and its file name is the puzzle's name. The fields:
 
