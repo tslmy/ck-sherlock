@@ -1,24 +1,38 @@
-/* global uPlot, devicePixelRatio, getComputedStyle, matchMedia, requestAnimationFrame */
+/* global uPlot, devicePixelRatio, getComputedStyle, matchMedia, requestAnimationFrame, Path2D */
 import { speciesByMatch } from './results.js'
 import { runTables } from './bench.js'
 import { foldAxis, foldedTicks, quietStretches } from './fold.js'
 import { resultCurves } from './chart-view.js'
+import { hollow, markerFor, markerIndices, tracePath } from './markers.js'
+import { showFormula } from './formula.js'
 // Draws simulation results with uPlot. The true mechanism is a solid line and the
-// player's is a dashed line in the same colour.
+// player's is a dashed line in the same colour. Runs, and species on one chart,
+// also differ by marker shape, so colour is never the only cue.
 
-// Categorical palette, in fixed order (validated for colour-blind separation).
+// uPlot sets a chart's title as plain text; this writes a formula's digits as
+// subscripts, e.g. "Br2: 100% match" -> "Br<sub>2</sub>: 100% match".
+function subscriptTitle (plot) {
+  const title = plot.root.querySelector('.u-title')
+  if (title) showFormula(title, title.textContent)
+  return plot
+}
+
+// Categorical palette, in fixed order: dark enough for 3:1 or more against the
+// analyzer's screen and the report's paper, which stay light with the lamp out.
 const PALETTE = [
-  '#257de0', '#f47230', '#00b894', '#f2a600',
-  '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'
+  '#1d4ed8', '#c2410c', '#0f766e', '#7e22ce',
+  '#a16207', '#be185d', '#15803d', '#475569'
 ]
 // Past eight species there is no ninth distinguishable hue: those share grey
 // and are told apart by the legend.
-const OVERFLOW = '#8a8a8a'
+const OVERFLOW = '#6b7280'
 const TRUE_COLOR = PALETTE[0]
 const USER_COLOR = PALETTE[1]
 /** The colour of the nth bench run, counted from 0. */
 export const runColor = (n) => PALETTE[n % PALETTE.length]
-const HEIGHT = 260
+const HEIGHT = 230
+/** How many markers each curve gets across a chart. */
+const MARKS = 7
 
 /** A tick label with three significant figures, so 2e-10 does not read as 0. */
 const tick = (value) => {
@@ -29,13 +43,13 @@ const tick = (value) => {
 }
 const fmt = (value) => (value == null ? '–' : Number(value).toPrecision(4))
 
-/** Axis and grid colours from the page's theme, so charts suit the lamp lit or out. */
-const themeColor = (name, fallback) =>
-  getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
+/** Axis and grid colours from the theme where the chart sits (the analyzer and the report stay light). */
+const themeColor = (element, name, fallback) =>
+  getComputedStyle(element).getPropertyValue(name).trim() || fallback
 
-function baseOptions (title, width, height, timeUnit) {
-  const axis = themeColor('--bs-secondary-color', '#6c757d')
-  const grid = { stroke: themeColor('--bs-border-color-translucent', '#eceff1'), width: 1 }
+function baseOptions (title, width, height, timeUnit, element = document.documentElement) {
+  const axis = themeColor(element, '--chart-axis', '#334155')
+  const grid = { stroke: themeColor(element, '--chart-grid', '#e2e8f0'), width: 1 }
   return {
     title,
     width,
@@ -54,6 +68,41 @@ function baseOptions (title, width, height, timeUnit) {
 function line (label, color, dashed) {
   return { label, stroke: color, width: 2, dash: dashed ? [6, 4] : undefined, value: (u, v) => fmt(v) }
 }
+
+/**
+ * A few markers of `shape` along a curve, spread evenly across the chart's width
+ * whatever the time axis. `shift` (between -0.5 and 0.5) moves them along a
+ * little, so markers of curves that run together don't sit on one another.
+ */
+function marked (series, shape, shift = 0) {
+  const color = series.stroke
+  series.points = {
+    show: false,
+    size: 9,
+    width: 2,
+    stroke: color,
+    fill: hollow(shape) ? '#ffffff' : color,
+    filter: (u, i) => {
+      const width = u.over.clientWidth
+      const targets = Array.from({ length: MARKS }, (_, k) => u.posToVal(width * (k + 0.5 + shift) / MARKS, 'x'))
+      return markerIndices(u.data[0], u.data[i], targets)
+    },
+    paths: (u, i, i0, i1, indices) => {
+      const path = new Path2D()
+      const r = 4 * devicePixelRatio
+      const ys = u.data[i]
+      for (const k of indices ?? []) {
+        if (ys[k] == null) continue
+        tracePath(path, shape, u.valToPos(u.data[0][k], 'x', true), u.valToPos(ys[k], u.series[i].scale ?? 'y', true), r)
+      }
+      return { stroke: path, fill: path }
+    }
+  }
+  return series
+}
+
+/** The marker shift of the nth curve: spread over -0.3 to 0.3. */
+const shiftOf = (n) => ((n * 0.37) % 0.6) - 0.3
 
 /**
  * A result's curves ready to draw with `logTime` or `fold`: the curves, the time
@@ -90,16 +139,16 @@ export function drawIndividual (container, result, { logTime = false, fold = fal
     const cell = document.createElement('div')
     grid.appendChild(cell)
     const title = match === null ? name : `${name}: ${Math.round(match)}% match`
-    const options = baseOptions(title, cell.clientWidth, HEIGHT, result.time_unit)
-    options.series = [{ label: 'time', value: (u, v) => fmt(v) }, line('true', TRUE_COLOR, false)]
+    const options = baseOptions(title, cell.clientWidth, HEIGHT, result.time_unit, container)
+    options.series = [{ label: 'time', value: (u, v) => fmt(v) }, marked(line('true', TRUE_COLOR, false), 'circle')]
     const data = [shownTime, curves.true[i]]
     if (curves.user) {
       options.series.push(line('yours', USER_COLOR, true))
       data.push(curves.user[i])
     }
     timeAxis(options, { logTime, axis })
-    // eslint-disable-next-line new-cap, no-new
-    new uPlot(options, data, cell)
+    // eslint-disable-next-line new-cap
+    subscriptTitle(new uPlot(options, data, cell))
   })
   return stretches
 }
@@ -107,12 +156,12 @@ export function drawIndividual (container, result, { logTime = false, fold = fal
 /** All species on one chart, one colour per species. Options and return as drawIndividual. */
 export function drawCombined (container, result, { logTime = false, fold = false } = {}) {
   const { curves, shownTime, axis, stretches } = curvesToDraw(result, { logTime, fold })
-  const options = baseOptions('All species', container.clientWidth, HEIGHT * 2, result.time_unit)
+  const options = baseOptions('All species', container.clientWidth, HEIGHT * 2, result.time_unit, container)
   options.series = [{ label: 'time', value: (u, v) => fmt(v) }]
   const data = [shownTime]
   result.species.forEach((name, i) => {
     const color = PALETTE[i] || OVERFLOW
-    options.series.push(line(`${name} (true)`, color, false))
+    options.series.push(marked(line(`${name} (true)`, color, false), markerFor(i), shiftOf(i)))
     data.push(curves.true[i])
     if (curves.user) {
       options.series.push(line(`${name} (yours)`, color, true))
@@ -238,13 +287,13 @@ export function drawRuns (container, runs, { logTime = false, fold = false, repl
   species.forEach((name, s) => {
     const cell = document.createElement('div')
     grid.appendChild(cell)
-    const options = baseOptions(name, cell.clientWidth, HEIGHT, timeUnit)
+    const options = baseOptions(name, cell.clientWidth, HEIGHT, timeUnit, container)
     options.series = [{ label: 'time', value: (u, v) => fmt(v) }]
-      .concat(runs.map(({ label, color }) => ({ ...line(label, color, false), spanGaps: true })))
+      .concat(runs.map(({ label, color, marker }, r) => marked({ ...line(label, color, false), spanGaps: true }, marker ?? markerFor(r), shiftOf(r))))
     timeAxis(options, { logTime, axis })
     const data = [shownTime].concat(runs.map((run, r) => joined[1 + r * species.length + s]))
     // eslint-disable-next-line new-cap
-    plots.push(new uPlot(options, data, cell))
+    plots.push(subscriptTitle(new uPlot(options, data, cell)))
   })
   const skip = replayLast ? replay(plots, runs.length, onReplayDone) : null
   if (skip) onReplay(skip)

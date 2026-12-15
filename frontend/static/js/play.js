@@ -6,7 +6,10 @@ import { celebrate } from './celebrate.js'
 import { axisOptions, holdHeight } from './chart-view.js'
 import { describeFolds } from './fold.js'
 import { showFormula } from './formula.js'
-import { DIM_HINT, LAMP_SWITCHES, lampIsLit, tooDim } from './lamp.js'
+import { DIM_HINT, LAMP_SWITCHES, lampIsLit, setLamp, tooDim } from './lamp.js'
+import { dressBench, formulaHtml, formulaText, hotPlate, lamp, showMix, speciesPiece, wireKeys } from './lab-bench.js'
+import { fitPapers } from './lab-paper.js'
+import { markerFor, markerSvg } from './markers.js'
 import { readNumber } from './numbers.js'
 import { initHints, stepsOf } from './hints.js'
 import { countPlot, loadPlots, plotKey } from './plots.js'
@@ -32,19 +35,59 @@ const checks = {} // id -> resolves with the score of a quiet re-run, or null
 let hintsTaken = () => 0
 const SPINNER = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>'
 
+// One step in the notebook: a tick box, four blanks (reactants, then products),
+// whether it balances, and a way to cross it out.
 const emptyElementaryReaction = $(`
   <tr class="elementaryReaction">
-    <td class="bg-transparent"><input type="checkbox" class="form-check-input" checked aria-label="Use this reaction"></td>
-    <td class="bg-transparent"><select class="form-select"><option value=""></option></select></td>
-    <td class="bg-transparent">+</td>
-    <td class="bg-transparent"><select class="form-select"><option value=""></option></select></td>
-    <td class="bg-transparent">=</td>
-    <td class="bg-transparent"><select class="form-select"><option value=""></option></select></td>
-    <td class="bg-transparent">+</td>
-    <td class="bg-transparent"><select class="form-select"><option value=""></option></select></td>
-    <td class="bg-transparent"><button type="button" class="btn btn-danger btn-sm removeReaction">Remove</button></td>
+    <td class="use"><label class="tick"><input type="checkbox" checked><span class="visually-hidden">Use this step</span></label></td>
+    <td><select class="blank" aria-label="Reactant 1"><option value=""></option></select></td>
+    <td class="sym" aria-hidden="true">+</td>
+    <td><select class="blank" aria-label="Reactant 2"><option value=""></option></select></td>
+    <td class="sym" aria-hidden="true">→</td>
+    <td><select class="blank" aria-label="Product 1"><option value=""></option></select></td>
+    <td class="sym" aria-hidden="true">+</td>
+    <td><select class="blank" aria-label="Product 2"><option value=""></option></select></td>
+    <td class="state"></td>
+    <td class="remove"><button type="button" class="cross removeReaction" aria-label="Remove this step">×</button></td>
   </tr>
 `)
+
+/** The blank that a stamp fills next: the one picked last, while it is still on the page. */
+let currentBlank = null
+const pickBlank = (select) => {
+  $('#elementaryReactionsTbody select.sel').removeClass('sel')
+  currentBlank = select
+  if (select) $(select).addClass('sel')
+}
+
+/** The next empty blank after `select` in reading order, or null. */
+const nextEmptyBlank = (select) => {
+  const all = $('#elementaryReactionsTbody select').toArray()
+  return all.slice(all.indexOf(select) + 1).find((s) => !s.value) ?? null
+}
+
+/** Stamp a species into the picked blank (or the first empty one), then move on to the next empty blank. */
+const stamp = (species) => {
+  let target = currentBlank && document.contains(currentBlank) ? currentBlank : null
+  target ??= $('#elementaryReactionsTbody select').toArray().find((s) => !s.value) ?? null
+  if (!target) {
+    addElementaryReaction()
+    target = $('#elementaryReactionsTbody tr').last().find('select')[0]
+  }
+  $(target).val(species).trigger('change')
+  pickBlank(nextEmptyBlank(target))
+}
+
+/** Number the steps' labels, so each blank and button says which step it belongs to. */
+const labelSteps = () => {
+  $('#elementaryReactionsTbody > tr').each(function (i) {
+    const n = i + 1
+    const names = ['Reactant 1', 'Reactant 2', 'Product 1', 'Product 2']
+    $(this).find('select').each(function (j) { this.setAttribute('aria-label', `Step ${n}, ${names[j].toLowerCase()}`) })
+    $(this).find('.tick .visually-hidden').text(`Use step ${n}`)
+    $(this).find('.removeReaction').attr('aria-label', `Remove step ${n}`)
+  })
+}
 
 const onSelectChange = function () {
   checkBalance($(this).closest('tr'))
@@ -53,6 +96,7 @@ const onSelectChange = function () {
 
 const removeElementaryReaction = function () {
   $(this).closest('tr').remove()
+  labelSteps()
   updatePlotButton()
 }
 
@@ -60,13 +104,14 @@ const addElementaryReaction = () => {
   const newRow = emptyElementaryReaction.clone()
   $('#elementaryReactionsTbody').append(newRow)
   newRow.find('button.removeReaction').on('click', removeElementaryReaction)
-  newRow.find('select').on('change', onSelectChange)
+  newRow.find('select').on('change', onSelectChange).on('focus', function () { pickBlank(this) })
   newRow.find('td>select').on('dragover', (e) => e.originalEvent.preventDefault())
   newRow.find('td>select').on('drop', function (e) {
     const species = e.originalEvent.dataTransfer.getData('species')
     if (species) $(this).val(species).trigger('change')
     e.originalEvent.preventDefault()
   })
+  labelSteps()
 }
 
 // The simulator lives in a worker, which starts loading Python straight away.
@@ -107,13 +152,18 @@ const finishJob = (jobID, full) => {
     redrawResults()
   })
   if ($picker) pane.find('.runs-summary').after($picker)
-  pane.find('.card-footer').text(`Completed at ${new Date().toLocaleString()}`)
+  pane.find('.report-foot').text(`Printed by the analyzer, ${new Date().toLocaleString()}`)
   if (!result.user) {
-    pane.prepend('<div class="alert alert-warning">Your mechanism could not be simulated. Only the true curves are shown; see Messages for details.</div>')
+    pane.find('.report-head').after('<div class="alert alert-warning">Your mechanism could not be simulated. Only the true curves are shown; see Messages for details.</div>')
   }
   if (result.user) {
     const $verdict = verdict(result.score)
-    pane.prepend($verdict)
+    pane.find('.report-head').after($verdict)
+    pane.find('.fit-score').text(`${result.score.toFixed(1)}%`)
+    pane.find('.verdict-stamp')
+      .text(result.score >= PASS_MARK ? 'Accepted' : 'Major revision')
+      .addClass(result.score >= PASS_MARK ? 'accepted' : 'revise')
+      .removeClass('d-none')
     if (result.score >= PASS_MARK) {
       celebrate()
       showStars($verdict, jobID, result.score)
@@ -121,8 +171,8 @@ const finishJob = (jobID, full) => {
   }
   // The verdict above already gives the score.
   pane.find('.match-summary').text(summarizeMatches(result) ?? '')
-  $(`#${jobID}_nav`).text(`Score: ${result.score.toFixed(1)}%`)
-  pending[jobID].text('Plot')
+  $(`#${jobID}_nav`).text(`${requests[jobID].label} · ${result.score.toFixed(1)}%`)
+  setPlotLabel(pending[jobID], 'Submit for review')
   delete pending[jobID]
   updatePlotButton()
   if (currentViewType === 'info') setView('individual')
@@ -181,17 +231,21 @@ const showStars = ($verdict, jobID, score) => {
   })
 }
 
-/** How many plots so far, against the puzzle's par. Experiments are free. */
+/** How many submissions (plots) so far, against the puzzle's par. Runs are free. */
 const showPlotCount = () => {
-  $('#runCount').text(`Plots so far: ${plotCount}, par ${puzzleData.par}`)
-    .toggleClass('text-danger', plotCount > puzzleData.par)
+  $('#runCount').text(`${plotCount}, par ${puzzleData.par}`)
+    .attr('aria-label', `${plotCount} so far, par ${puzzleData.par}`)
+    .toggleClass('over-par', plotCount > puzzleData.par)
 }
+
+/** The sticky note's own words, keeping its small print. */
+const setPlotLabel = ($button, html) => $button.find('.sticky-label').html(html)
 
 /** The most stars this puzzle has earned in this browser, if it was ever solved. */
 const showBestStars = () => {
   const best = loadStars(window.localStorage)[puzzleName]
-  $('#bestStars').text(best === undefined ? '' : `Best: ${starText(best)}`)
-    .attr('aria-label', best === undefined ? null : `Best: ${best} of 3 stars`)
+  $('#bestStars').text(best === undefined ? 'not solved yet' : starText(best))
+    .attr('aria-label', best === undefined ? null : `${best} of 3 stars`)
 }
 
 /**
@@ -207,9 +261,9 @@ const updatePlotButton = () => {
 
 const failJob = (jobID, message) => {
   const pane = $(`#${jobID}`)
-  pane.prepend($('<div class="alert alert-danger"></div>').text(`The simulation failed: ${message}`))
-  $(`#${jobID}_nav`).text('Failed')
-  pending[jobID].text('Plot')
+  pane.find('.report-head').after($('<div class="alert alert-danger"></div>').text(`The simulation failed: ${message}`))
+  $(`#${jobID}_nav`).text(`${requests[jobID].label} · failed`)
+  setPlotLabel(pending[jobID], 'Submit for review')
   delete pending[jobID]
   updatePlotButton()
   setView('info')
@@ -240,6 +294,7 @@ const readMix = ({ quiet = false } = {}) => {
     })
   )
   if (!quiet) $('#inputErrors').text(errors.join(' ')).toggleClass('d-none', errors.length === 0)
+  if (!errors.length) showMix(conditions)
   return errors.length ? null : { temperature, conditions, lamp: lampIsLit() }
 }
 
@@ -251,8 +306,8 @@ const updateRunButton = () => {
   const mix = readMix({ quiet: true })
   const same = mix && matchingRun(benchRuns, mix)
   $('#runExperimentButton').prop('disabled', Boolean(same))
-    .text(same ? `Same as ${same.label}` : 'Run experiment')
-    .attr('title', same ? `This mix is already on the bench as ${same.label}; its curves are in Experiments.` : null)
+    .text(same ? `Same as ${same.label}` : 'Start run')
+    .attr('title', same ? `This mix has already run as ${same.label}; its curves are on the analyzer.` : null)
 }
 
 /** Run the true mechanism alone with this mix, and add it to the experiments. */
@@ -261,7 +316,7 @@ const runExperiment = () => {
   if (!mix || matchingRun(benchRuns, mix)) return
   const run = addRun({ number: runCount + 1, shown: true, mix, result: null })
   saveBench()
-  document.getElementById('bench').scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  document.getElementById('experiments').scrollIntoView({ behavior: 'smooth', block: 'start' })
   startRun(run)
 }
 
@@ -286,6 +341,7 @@ const addRun = ({ number, shown, mix, result }) => {
     number,
     label: `Run ${number}`,
     color: runColor(number - 1),
+    marker: markerFor(number - 1),
     shown,
     lamp: mix.lamp,
     mix,
@@ -293,19 +349,19 @@ const addRun = ({ number, shown, mix, result }) => {
   }
   benchRuns.push(run)
   const $row = $(`<tr id="${run.id}">
-      <td><input type="checkbox" class="form-check-input" aria-label="Show ${run.label}"></td>
-      <td class="text-nowrap"><span class="run-swatch" style="border-color: ${run.color}"></span>${run.label}</td>
+      <td class="run-show"><label class="tick-box"><input type="checkbox" aria-label="Show ${run.label}"></label></td>
+      <td class="run-name" style="color: ${run.color}">${markerSvg(run.marker, run.color)}<span>${run.label}</span></td>
       <td class="run-mix"></td>
-      <td><button type="button" class="btn-close" aria-label="Remove ${run.label}"></button></td>
+      <td class="run-remove"><button type="button" class="cross" aria-label="Remove ${run.label}">×</button></td>
     </tr>`)
-  $row.find('.run-mix').text(describeRun(mix.conditions, mix.temperature, mix.lamp))
-  if (!result) $row.find('.run-mix').append(`<span class="run-status text-secondary ms-2">${SPINNER}running…</span>`)
+  $row.find('.run-mix').html(formulaHtml(describeRun(mix.conditions, mix.temperature, mix.lamp)))
+  if (!result) $row.find('.run-mix').append(`<span class="run-status">${SPINNER}running…</span>`)
   $row.find('input').prop('checked', shown).on('change', function () {
     run.shown = this.checked
     saveBench()
     drawBench()
   })
-  $row.find('.btn-close').on('click', () => {
+  $row.find('.cross').on('click', () => {
     benchRuns.splice(benchRuns.indexOf(run), 1)
     $row.remove()
     saveBench()
@@ -346,12 +402,12 @@ const finishRun = (run, result) => {
   drawBench(run)
   // Once, a free nudge when a run in the dark went nowhere for want of light.
   if (tooDim(puzzleData, run.lamp, result) && !$('#dimHint').length) {
-    $('#hintList').append($('<li class="list-group-item" id="dimHint"></li>').text(DIM_HINT))
+    $('#hintList').append($('<li id="dimHint"></li>').text(DIM_HINT))
   }
 }
 
 const failRun = (run, message) => {
-  $(`#${run.id} .run-status`).removeClass('text-secondary').addClass('text-danger').text(`failed: ${message}`)
+  $(`#${run.id} .run-status`).addClass('failed').text(`failed: ${message}`)
 }
 
 /** Redraw the experiments' charts with the runs that are finished and shown. */
@@ -360,8 +416,8 @@ const drawBench = (finished) => {
   $('#bench').toggleClass('d-none', benchRuns.length === 0)
   const scored = scoringRuns(benchRuns).length
   $('#plotScope').text(scored
-    ? `Plot will fit your steps to all ${scored} finished run${scored > 1 ? 's' : ''} and score each.`
-    : 'Run an experiment first: Plot scores your steps against your runs.')
+    ? `Submitting fits your steps to ${scored > 1 ? `all ${scored} finished runs` : 'your finished run'} and scores ${scored > 1 ? 'each' : 'it'}.`
+    : 'Start a run first: the review scores your steps against your runs.')
   updatePlotButton()
   // A run that has just finished draws itself in, unless Skip is pressed.
   const $skip = $('#skipReplay').addClass('d-none').off('click')
@@ -374,7 +430,7 @@ const drawBench = (finished) => {
   }))
   $('#bench .fold-note').text(runs.length ? describeFolds(folds, runs[0].result.time_unit) : '')
   if (!runs.length && benchRuns.some((run) => run.result)) {
-    $('#runCharts').append('<p class="text-secondary">Tick a run to see its curves.</p>')
+    $('#runCharts').append('<p class="app-note">Tick a run to see its curves.</p>')
   }
 }
 
@@ -405,27 +461,38 @@ const plot = function () {
   const jobID = `job-${crypto.randomUUID()}`
 
   const $btn = $(this)
-  $btn.prop('disabled', true).html(`${SPINNER}Simulating…`)
+  $btn.prop('disabled', true)
+  setPlotLabel($btn, `${SPINNER}Simulating…`)
   pending[jobID] = $btn
-  requests[jobID] = { reactions, runs, plots }
-  if (!counted) $('#plotScope').text('Same steps and runs as an earlier plot, so this one doesn\'t count toward par.')
+  const label = `Submission ${$('#result_nav > li').length + 1}`
+  requests[jobID] = { reactions, runs, plots, label }
+  if (!counted) $('#plotScope').text('Same steps and runs as an earlier submission, so this one doesn\'t count toward par.')
 
   $('#resultsPlaceholder').addClass('d-none')
+  const stepList = reactions.map(([a, b, c, d]) => `${[a, b].filter(Boolean).map(formulaHtml).join(' + ')} → ${[c, d].filter(Boolean).map(formulaHtml).join(' + ')}`)
   $('#result_panels').append(`
-    <div class="tab-pane" id="${jobID}" role="tabpanel">
-      <p class="runs-summary view_individual view_combined mb-2"></p>
+    <div class="tab-pane" id="${jobID}" role="tabpanel" aria-labelledby="${jobID}_nav" tabindex="0">
+      <div class="report-head">
+        <div>
+          <h3>Report on ${label.toLowerCase()}</h3>
+          <p class="report-sub">${escapeHtml(puzzleData.title || puzzleName)} · ${reactions.length} step${reactions.length === 1 ? '' : 's'} · ${runs.length} run${runs.length === 1 ? '' : 's'}</p>
+        </div>
+        <p class="fit"><span>Fit to the data</span><b class="fit-score">…</b></p>
+      </div>
+      <ol class="report-steps">${stepList.map((step) => `<li>${step}</li>`).join('')}</ol>
+      <p class="runs-summary view_individual view_combined"></p>
       <p class="match-summary view_individual view_combined"></p>
-      <p class="chart-key view_individual view_combined"><span class="swatch"></span>true mechanism <span class="swatch dashed ms-3"></span>yours</p>
-      <p class="fold-note small text-secondary view_individual view_combined"></p>
+      <p class="fold-note view_individual view_combined"></p>
       <div class="charts view_individual"></div>
       <div class="charts view_combined"></div>
-      <pre class="view_info job-log"></pre>
-      <div class="card-footer small text-secondary"></div>
+      <pre class="view_info job-log" tabindex="0" aria-label="Messages from the simulation"></pre>
+      <p class="verdict-stamp d-none" aria-hidden="true"></p>
+      <p class="report-foot"></p>
     </div>
   `)
   $('#result_nav').append(`
     <li class="nav-item" role="presentation">
-      <button class="nav-link" id="${jobID}_nav" data-bs-toggle="tab" data-bs-target="#${jobID}" type="button" role="tab">Plotting…</button>
+      <button class="nav-link" id="${jobID}_nav" data-bs-toggle="tab" data-bs-target="#${jobID}" type="button" role="tab" aria-controls="${jobID}">${label} · reviewing…</button>
     </li>
   `)
   $(`#${jobID}_nav`).on('shown.bs.tab', updateAllTabViews).tab('show')
@@ -484,10 +551,8 @@ const cheat = () => {
 const escapeHtml = (text) => $('<div>').text(text).html()
 
 const initializePuzzle = (data) => {
-  // A puzzle with real kinetics suggests a temperature at which something happens.
-  if (data.temperature) $('#reactionTemperature').val(data.temperature)
   for (const key of Object.keys(data.coefficient_dict)) {
-    emptyElementaryReaction.find('select').append(`<option value="${escapeHtml(key)}">${escapeHtml(key)}</option>`)
+    emptyElementaryReaction.find('select').append(`<option value="${escapeHtml(key)}">${escapeHtml(formulaText(key))}</option>`)
   }
   addElementaryReaction()
   if (data.overall) showFormula(document.getElementById('overall'), data.overall)
@@ -498,25 +563,29 @@ const initializePuzzle = (data) => {
   const species = Object.keys(data.coefficient_dict)
   const ordered = species.filter((key) => data.reagents.includes(key))
     .concat(species.filter((key) => !data.reagents.includes(key)))
-  for (const key of ordered) {
-    const name = escapeHtml(key)
-    const isReagent = data.reagents.includes(key)
-    const badge = isReagent ? ' <span class="badge text-bg-primary fw-normal">start</span>' : ''
-    // Any species can go in; only starting species sit in a canister of their own
-    // first, so only they have a temperature.
-    const fridge = isReagent
-      ? `<label class="species-field">At (K) <input class="temperature form-control form-control-sm" type="number" value="273.15" min="0" aria-label="Temperature of ${name}"></label>`
-      : ''
-    $('#speciesRow').append(`
-      <div class="species-chip ${isReagent ? 'reactant' : 'nonReactant'}" data-species="${name}">
-        <div class="species-name" draggable="true" title="Drag onto a step to use ${name} there">${name}${badge}</div>
-        <label class="species-field">Amount${unit} <input class="amount form-control form-control-sm" type="number" value="${isReagent ? 1 : 0}" min="0" aria-label="Amount of ${name}"></label>
-        ${fridge}
-      </div>`)
-  }
+  // Any species can go in; only starting species sit in a container of their own
+  // first, so only they have a temperature to be kept at.
+  const $row = $('#speciesRow')
+  for (const key of ordered) $row.append(speciesPiece(key, { reagent: data.reagents.includes(key), unit }))
+  $row.append(hotPlate(), lamp())
+  // A puzzle with real kinetics suggests a temperature at which something happens.
+  if (data.temperature) $('#reactionTemperature').val(data.temperature)
+  setLamp(lampIsLit())
+  wireKeys($row[0])
+  dressBench($row[0])
+  readMix({ quiet: true })
   $('#speciesRow .species-name').on('dragstart', function (evt) {
     evt.originalEvent.dataTransfer.setData('species', $(this).closest('.species-chip').attr('data-species'))
   })
+  // A stamp per species in the notebook: tap a blank, then a stamp, or drag it.
+  for (const key of species) {
+    $('<button type="button" class="stamp" draggable="true"></button>')
+      .html(`<span>${formulaHtml(key)}</span>`)
+      .attr('aria-label', `Stamp ${formulaText(key)}`)
+      .on('click', () => stamp(key))
+      .on('dragstart', (evt) => evt.originalEvent.dataTransfer.setData('species', key))
+      .appendTo('#stampRow')
+  }
 }
 
 /** Show one view in every result tab, drawing charts the first time they are visible. */
@@ -577,7 +646,7 @@ const loadPuzzle = async () => {
   return { name, puzzle: await response.json() }
 }
 
-const sortableParams = { ghostClass: 'bg-info', chosenClass: 'bg-primary', animation: 150 }
+const sortableParams = { ghostClass: 'dragging-ghost', chosenClass: 'dragging', animation: 150 }
 
 $(async () => {
   let loaded
@@ -599,7 +668,7 @@ $(async () => {
   $('#addElementaryReaction').on('click', addElementaryReaction)
   $('#plotButton').on('click', plot)
   $('#runExperimentButton').on('click', runExperiment)
-  $(document).on('input', '#speciesRow input, #reactionTemperature', updateRunButton)
+  $(document).on('input', '#speciesRow input', updateRunButton)
   $(document).on('click', LAMP_SWITCHES, updateRunButton)
   $('[data-chart-view]').on('click', function () { setChartView(this.dataset.chartView) })
   $('#clearRunsButton').on('click', clearBench)
@@ -607,7 +676,8 @@ $(async () => {
   $('#startOverButton').on('click', () => startOverModal.show())
   $('#confirmStartOverButton').on('click', startOver)
   restoreBench()
-  Sortable.create(document.getElementById('elementaryReactionsTbody'), sortableParams)
+  fitPapers()
+  Sortable.create(document.getElementById('elementaryReactionsTbody'), { ...sortableParams, onEnd: labelSteps })
   Sortable.create(document.getElementById('result_nav'), sortableParams)
   cheet('c h e a t', cheat)
   const tutorial = puzzleData.difficulty === 'Tutorial'

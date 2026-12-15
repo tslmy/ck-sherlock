@@ -1,22 +1,20 @@
-<div class="table-responsive">
-<table class="table table-hover" id="elementaryReactions">
-  <thead>
+<table class="steps-table" id="elementaryReactions">
+  <caption class="visually-hidden">Your proposed steps. Each one reads reactants, then products.</caption>
+  <thead class="visually-hidden">
     <tr>
-      <th>Use</th>
-      <th>Reactant 1</th>
-      <th>+</th>
-      <th>Reactant 2</th>
-      <th>=</th>
-      <th>Product 1</th>
-      <th>+</th>
-      <th>Product 2</th>
-      <th>Controls</th>
+      <th scope="col">Use</th>
+      <th scope="col">Reactant 1</th>
+      <th scope="col">plus</th>
+      <th scope="col">Reactant 2</th>
+      <th scope="col">gives</th>
+      <th scope="col">Product 1</th>
+      <th scope="col">plus</th>
+      <th scope="col">Product 2</th>
+      <th scope="col">Balanced</th>
+      <th scope="col">Remove</th>
     </tr>
   </thead>
   <tbody id="elementaryReactionsTbody"></tbody>
 </table>
-</div>
-<div class="invalid-feedback d-block mb-2" id="balanceFeedback" role="alert"></div>
-<button class="btn btn-secondary w-100" id="addElementaryReaction" type="button">
-  Add another Elementary Reaction
-</button>
+<div class="balance-feedback" id="balanceFeedback" role="alert"></div>
+<button class="add-step" id="addElementaryReaction" type="button">+ Add a step</button>

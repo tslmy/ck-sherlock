@@ -48,25 +48,27 @@ export function tooDim (puzzle, lit, result) {
 /** The lamp as the page shows it now. */
 export const lampIsLit = () => document.documentElement.getAttribute('data-bs-theme') !== 'dark'
 
-/** The lamp's switches: the one in the navigation bar, and one by Run experiment on the play page. */
+/** The lamp's switches: the one in the navigation bar, and the lamp's own on the play page's bench. */
 export const LAMP_SWITCHES = '#lampSwitch, [data-lamp-switch]'
 
-/** Light or put out the lamp: set the theme, the switches' labels, and remember it. */
+/** Light or put out the lamp: set the theme, the switches and their labels, and remember it. */
 export function setLamp (lit) {
   document.documentElement.setAttribute('data-bs-theme', lit ? 'light' : 'dark')
   for (const button of document.querySelectorAll(LAMP_SWITCHES)) {
     button.setAttribute('aria-pressed', String(lit))
-    button.querySelector('.lamp-state').textContent = lit ? 'lit' : 'out'
+  }
+  for (const state of document.querySelectorAll('.lamp-state')) {
+    state.textContent = lit ? 'lit' : 'out'
   }
   storeLamp(window.localStorage, lit)
 }
 
-// In a browser, wire up the switches. base.html already set the theme before the
-// page was drawn, so there is no flash.
+// In a browser, wire up the switches, including ones a page adds later (the
+// play page draws its lamp once the puzzle has loaded). base.html already set
+// the theme before the page was drawn, so there is no flash.
 if (typeof document !== 'undefined') {
-  const buttons = document.querySelectorAll(LAMP_SWITCHES)
-  if (buttons.length) {
-    setLamp(lampIsLit())
-    buttons.forEach((button) => button.addEventListener('click', () => setLamp(!lampIsLit())))
-  }
+  document.addEventListener('click', (event) => {
+    if (event.target.closest(LAMP_SWITCHES)) setLamp(!lampIsLit())
+  })
+  if (document.querySelector(LAMP_SWITCHES)) setLamp(lampIsLit())
 }

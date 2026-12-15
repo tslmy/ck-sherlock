@@ -3,149 +3,188 @@
 {% block head %}
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/uplot@{{ versions.uplot }}/dist/uPlot.min.css" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/driver.js@{{ versions.driverjs }}/dist/driver.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@{{ versions.atkinson }}/400.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@{{ versions.atkinson }}/700.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@{{ versions.jetbrains }}/700.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/caveat@{{ versions.caveat }}/700.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/courier-prime@{{ versions.courier }}/400.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/courier-prime@{{ versions.courier }}/700.css" />
+<link rel="stylesheet" href="static/css/lab.css" />
 {% endblock %}
+{% block skip %}<a class="skip-link" href="#steps">Skip to the notebook</a>{% endblock %}
 {% block content %}
-<div class="container pt-4" id="controlPanel">
-  <header class="puzzle-header d-flex flex-wrap align-items-start gap-3 mb-3">
-    <div class="flex-grow-1">
-      <h1 class="display-5 mb-1" id="puzzleTitle">Kinetective</h1>
-      <p class="puzzle-equation mb-0" id="overall"></p>
+<main class="lab" id="controlPanel">
+  <header class="lab-top">
+    <div class="lab-title">
+      <h1 id="puzzleTitle">Kinetective</h1>
+      <p class="lab-equation" id="overall"></p>
     </div>
-    <aside class="puzzle-meta small text-secondary text-md-end" aria-label="This puzzle">
-      <p class="mb-1"><span class="badge text-bg-light border" id="difficulty"></span></p>
-      <p class="mb-1" id="runCount"></p>
-      <p class="mb-1" id="bestStars"></p>
-      <p class="mb-0">
-        <button type="button" class="btn btn-link btn-sm p-0" id="tourButton">Show me around</button>
-        <span aria-hidden="true">·</span>
-        <button type="button" class="btn btn-link btn-sm p-0" id="startOverButton">Start over</button>
-      </p>
-    </aside>
-  </header>
-  <div class="alert alert-danger d-none" id="loadError" role="alert"></div>
-  <div class="pb-3" id="instruction">
-    <p class="lead mb-2" id="goal">
-      Your goal: find the <a href="https://chem.libretexts.org/Bookshelves/Physical_and_Theoretical_Chemistry_Textbook_Maps/Supplemental_Modules_(Physical_and_Theoretical_Chemistry)/Kinetics/03%3A_Rate_Laws/3.02%3A_Reaction_Mechanisms/3.2.01%3A_Elementary_Reactions">elementary steps</a>
-      behind this reaction. Run experiments to see how it really behaves, then write your steps and press <b>Plot</b>: we fit them to your runs and score how closely your curves follow the true ones.
+    <dl class="lab-facts">
+      <div><dt>Difficulty</dt><dd><span class="pill" id="difficulty"></span></dd></div>
+      <div><dt>Submissions</dt><dd id="runCount"></dd></div>
+      <div><dt>Best</dt><dd id="bestStars">not solved yet</dd></div>
+    </dl>
+    <p class="lab-links">
+      <button type="button" class="link-button" id="tourButton">Show me around</button>
+      <button type="button" class="link-button" id="startOverButton">Start over</button>
     </p>
-    <div class="accordion" id="howToPlay">
-      <div class="accordion-item">
-        <h2 class="accordion-header">
-          <button class="accordion-button collapsed py-2" type="button" data-bs-toggle="collapse" data-bs-target="#howToPlayBody" aria-expanded="false" aria-controls="howToPlayBody">
-            How to play
-          </button>
-        </h2>
-        <div id="howToPlayBody" class="accordion-collapse collapse" data-bs-parent="#howToPlay">
-          <div class="accordion-body">
-            <ol class="mb-2">
-              <li>Experiment first. Under <b>Species</b>, set how much of each species goes in, and how hot each starting species was; under <b>Experiments</b>, the temperature of the mix. The <b>gas lamp</b> lights the bench; light drives some reactions, and every run notes whether it was lit. <b>Run experiment</b> runs only the true mechanism, so you can try several mixes and compare them on one time axis. It is the only way to see the true curves, and it is free.</li>
-              <li>Each row under <b>Elementary steps</b> is one step: up to two species react to give up to two species. Pick them from the lists, or drag a species name onto a list.</li>
-              <li>A row turns green when it is balanced and red when it is not. <b>Plot</b> needs at least one green row, no red ones, and an experiment to score them against. Untick <b>Use</b> to leave a row out of a plot.</li>
-              <li>After <b>Plot</b>, solid curves are the true mechanism and dashed curves are yours. Each try gets its own tab, so you can compare.</li>
-              <li>Solving earns up to three stars: one for solving, one for plotting no more times than the puzzle's <b>par</b>, and one for leaving out steps your curves don't need. Experiments are free, and plotting the same steps against the same runs again doesn't count. Each hint costs a star.</li>
-            </ol>
-            <p class="mb-2">Each starting species sits in its own container first, where it may partly react with itself, and only then is everything mixed. So a curve may not start exactly at the amount you typed.</p>
-            <p class="text-secondary mb-0">The simulation runs in your browser. The first run takes a while, because your browser downloads Python, NumPy and SciPy first.</p>
+  </header>
+  <div class="alert alert-danger d-none mx-3" id="loadError" role="alert"></div>
+
+  <section class="lab-sec" id="species" aria-labelledby="speciesHeading">
+    <div class="lab-hd">
+      <h2 id="speciesHeading">Bench</h2>
+      <p>Set how much of each species goes in with − and + on its instrument, or type into its display. Starting species are kept at their own temperature first. The hot plate sets the mix's temperature, and the lamp lights the bench.</p>
+    </div>
+    <div class="bench">
+      <div class="shelf species-row" id="speciesRow"></div>
+    </div>
+  </section>
+
+  <section class="lab-sec" id="experiments" aria-labelledby="experimentsHeading">
+    <div class="lab-hd">
+      <h2 id="experimentsHeading">Analyzer</h2>
+      <p>Start a run once the bench is set. Each run shows how the real mechanism behaves with that mix, and runs are free.</p>
+    </div>
+    <div class="analyzer">
+      <div class="monitor">
+        <div class="screen">
+          <div class="app" data-bs-theme="light">
+            <div class="app-titlebar" aria-hidden="true"><i></i><i></i><i></i><span>Kinetective Analyzer</span></div>
+            <div class="app-toolbar" id="experimentControls">
+              <button class="go" id="runExperimentButton" type="button">Start run</button>
+              <button class="ghost" id="clearRunsButton" type="button">Clear runs</button>
+              <div class="seg chart-view" role="group" aria-label="Time axis of the run charts">
+                <span class="seg-label" aria-hidden="true">Time</span>
+                <button type="button" class="active" data-chart-view="linear" aria-pressed="true" title="Time runs evenly">Linear</button>
+                <button type="button" data-chart-view="log" aria-pressed="false" title="Log time axis, to see fast and slow stretches together">Log</button>
+                <button type="button" data-chart-view="folded" aria-pressed="false" title="Fold quiet stretches, where no curve moves">Folded</button>
+              </div>
+              <p class="app-status" id="engineStatus" aria-live="polite"></p>
+            </div>
+            <div class="app-errors d-none" id="inputErrors" role="alert"></div>
+            <div class="app-empty">
+              <p>No runs yet. Set the bench, then press <b>Start run</b>.</p>
+              <p>Each mix runs once: your steps don't change its curves.</p>
+            </div>
+            <div class="app-body d-none" id="bench">
+              <div class="app-runs">
+                <h3>Runs</h3>
+                <table class="run-table" id="runTable">
+                  <caption class="visually-hidden">Your runs. Each one's marker and colour match its curves.</caption>
+                  <thead class="visually-hidden">
+                    <tr><th scope="col">Show</th><th scope="col">Run</th><th scope="col">Mix</th><th scope="col">Remove</th></tr>
+                  </thead>
+                  <tbody id="runTbody"></tbody>
+                </table>
+              </div>
+              <div class="app-plots">
+                <button type="button" class="ghost d-none" id="skipReplay">Skip to the end</button>
+                <div id="runCharts"></div>
+                <p class="fold-note" aria-live="polite"></p>
+              </div>
+            </div>
+            <div class="app-statusbar"><span>Amount against time</span><span>Runs don't count toward par</span></div>
+          </div>
+          <div class="glass" aria-hidden="true"></div>
+        </div>
+      </div>
+      <div class="monitor-stand" aria-hidden="true"></div>
+    </div>
+  </section>
+
+  <section class="lab-sec" id="steps" aria-labelledby="stepsHeading" tabindex="-1">
+    <div class="lab-hd">
+      <h2 id="stepsHeading">Notebook</h2>
+      <p>Write the steps you think happen. The sticky notes submit them for review, give a hint or show the answer.</p>
+    </div>
+    <div class="desk">
+      <div class="notebook">
+        <div class="paper page page-l" data-paper="notebookL">
+          <div class="paper-in"><div class="paper-content">
+            <h3 class="hand">Case notes</h3>
+            <p id="goal">
+              Your goal: find the <a href="https://chem.libretexts.org/Bookshelves/Physical_and_Theoretical_Chemistry_Textbook_Maps/Supplemental_Modules_(Physical_and_Theoretical_Chemistry)/Kinetics/03%3A_Rate_Laws/3.02%3A_Reaction_Mechanisms/3.2.01%3A_Elementary_Reactions">elementary steps</a>
+              behind this reaction. Start runs to see how it really behaves, then write your steps and submit them: the review fits them to your runs and scores how closely your curves follow the real ones.
+            </p>
+            <details class="howto">
+              <summary>How to play</summary>
+              <ol>
+                <li>Experiment first. On the <b>bench</b>, set how much of each species goes in, and how cold each starting species is kept; on the hot plate, the temperature of the mix. The <b>lamp</b> lights the bench: light drives some reactions, and every run notes whether it was lit. <b>Start run</b> runs only the real mechanism, so you can try several mixes and compare them on one time axis. It is the only way to see the real curves, and it is free.</li>
+                <li>Each line under <b>Proposed mechanism</b> is one step: up to two species react to give up to two species. Pick them in the blanks, tap a blank and then a species stamp, or drag a species onto a blank.</li>
+                <li>A step is marked <b>balanced</b> when its atoms add up, and <b>not balanced</b> when they don't. Submitting needs at least one balanced step, no unbalanced ones, and a run to score them against. Untick a step to leave it out.</li>
+                <li>In the review, solid curves are the real mechanism and dashed curves are yours. Each submission gets its own report, so you can compare.</li>
+                <li>Solving earns up to three stars: one for solving, one for submitting no more times than the puzzle's <b>par</b>, and one for leaving out steps your curves don't need. Runs are free, and submitting the same steps against the same runs again doesn't count. Each hint costs a star.</li>
+              </ol>
+              <p>Each starting species sits in its own container first, where it may partly react with itself, and only then is everything mixed. So a curve may not start exactly at the amount you set.</p>
+              <p class="mb-0">The simulation runs in your browser. The first run takes a while, because your browser downloads Python, NumPy and SciPy first.</p>
+            </details>
+            <h3 class="hand">Hints</h3>
+            <ul class="hint-list" id="hintList" aria-live="polite"></ul>
+          </div></div>
+        </div>
+        <div class="paper page page-r" data-paper="notebookR">
+          <div class="paper-in"><div class="paper-content">
+            <h3 class="hand">Proposed mechanism</h3>
+            {% include "_elementary_reactions_table.html" %}
+            <div class="stamps" role="group" aria-labelledby="stampsLabel">
+              <p class="note" id="stampsLabel">Tap a blank, then a stamp, or drag a stamp onto a blank.</p>
+              <div class="stamp-row" id="stampRow"></div>
+            </div>
+            <p class="note" id="plotScope" aria-live="polite"></p>
+          </div></div>
+          <div class="stickies">
+            <button class="sticky sticky-orange" disabled id="plotButton" type="button"><b class="sticky-label">Submit for review</b><span>Counts toward par</span></button>
+            <button class="sticky sticky-yellow" id="hintButton" type="button"><b class="sticky-label">Hint 1</b><span>Costs a star</span></button>
+            <button class="sticky sticky-pink" id="showAnswerButton" type="button"><b class="sticky-label">Show answer</b><span>No stars for this case</span></button>
           </div>
         </div>
       </div>
     </div>
-  </div>
-
-  <section class="pt-3" id="species" aria-labelledby="speciesHeading">
-    <h2 class="h3" id="speciesHeading">Species</h2>
-    <p class="text-secondary small mb-2">What goes into the next experiment. Species marked <b>start</b> sit in their own container first, at the temperature you give. Drag a name onto a step below to use it there.</p>
-    <div class="species-row" id="speciesRow"></div>
   </section>
 
-  <section class="pt-4" id="experiments" aria-labelledby="experimentsHeading">
-    <h2 class="h3" id="experimentsHeading">Experiments</h2>
-    <div class="d-flex flex-wrap align-items-center gap-2" id="experimentControls">
-      <div class="input-group mix-temperature">
-        <label class="input-group-text" for="reactionTemperature">Mix at</label>
-        <input class="form-control" id="reactionTemperature" type="number" value="300" min="0" />
-        <span class="input-group-text">K</span>
-      </div>
-      <button type="button" class="btn btn-outline-secondary" data-lamp-switch aria-pressed="true" title="The gas lamp over the bench: light drives some reactions, and it is the page's light and dark look">
-        Gas lamp <span class="lamp-state">lit</span>
-      </button>
-      <button class="btn btn-primary" id="runExperimentButton" type="button">Run experiment</button>
+  <section class="lab-sec" id="results" aria-labelledby="resultsHeading">
+    <div class="lab-hd">
+      <h2 id="resultsHeading">Review</h2>
+      <p>Each submission comes back as a printed report from the review board.</p>
     </div>
-    <p class="small text-secondary mt-2 mb-0">Run experiment shows how the true mechanism behaves with this mix, and is free. Your steps don't change a run's curves, so a mix that is already on the bench can't be run again.</p>
-    <div class="alert alert-danger small py-2 mt-2 d-none" id="inputErrors" role="alert"></div>
-    <p class="small text-secondary mt-1 mb-0" id="engineStatus" aria-live="polite"></p>
-    <div class="pt-3 d-none" id="bench">
-      <h3 class="h4">Your casebook</h3>
-      <p class="text-secondary mb-2">Every experiment you run, one colour per run, on one shared time axis. Untick a run to hide it. Runs stay here when you come back to this puzzle.</p>
-      <div class="table-responsive">
-        <table class="table table-sm align-middle mb-2" id="runTable">
-          <thead>
-            <tr>
-              <th>Show</th>
-              <th>Run</th>
-              <th>Mix</th>
-              <th><span class="visually-hidden">Remove</span></th>
-            </tr>
-          </thead>
-          <tbody id="runTbody"></tbody>
-        </table>
+    <div class="review">
+      <div class="desk">
+        <div class="paper report" data-paper="report" data-bs-theme="light">
+          <div class="paper-in"><div class="paper-content">
+            <p class="board">Kinetective Review Board</p>
+            <div class="results-placeholder" id="resultsPlaceholder">
+              <p>Nothing to review yet. Submit your steps from the notebook, and the board fits them to your runs and scores them here.</p>
+            </div>
+            <ul id="result_nav" class="nav submissions" role="tablist" aria-label="Your submissions"></ul>
+            <div id="result_panels" class="tab-content"></div>
+          </div></div>
+        </div>
       </div>
-      <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-        <span class="small text-secondary">Time axis</span>
-        <div class="btn-group btn-group-sm chart-view" role="group" aria-label="Time axis of the experiment charts">
-        <button type="button" class="btn btn-outline-secondary active" data-chart-view="linear" aria-pressed="true" title="Time runs evenly">Linear</button>
-        <button type="button" class="btn btn-outline-secondary" data-chart-view="log" aria-pressed="false" title="Log time axis, to see fast and slow stretches together">Log</button>
-        <button type="button" class="btn btn-outline-secondary" data-chart-view="folded" aria-pressed="false" title="Fold quiet stretches, where no curve moves">Folded</button>
-      </div>
-        <button class="btn btn-outline-secondary btn-sm ms-auto" id="clearRunsButton" type="button">Clear all runs</button>
-      </div>
-      <p class="small text-secondary fold-note" aria-live="polite"></p>
-      <button type="button" class="btn btn-outline-secondary btn-sm mb-2 d-none" id="skipReplay">Skip to the end</button>
-      <div id="runCharts"></div>
+      <aside class="review-panel" aria-label="How the report shows your curves">
+        <fieldset class="choice" id="viewControl">
+          <legend>Report view</legend>
+          <label><input type="radio" name="viewType" value="individual" id="button_to_view_individual" checked /> Each species</label>
+          <label><input type="radio" name="viewType" value="combined" id="button_to_view_combined" /> All together</label>
+          <label><input type="radio" name="viewType" value="info" id="button_to_view_info" /> Messages</label>
+        </fieldset>
+        <div class="choice chart-view" role="group" aria-labelledby="reportTimeLabel">
+          <p class="choice-legend" id="reportTimeLabel">Time axis</p>
+          <button type="button" class="active" data-chart-view="linear" aria-pressed="true" title="Time runs evenly">Linear</button>
+          <button type="button" data-chart-view="log" aria-pressed="false" title="Log time axis, to see fast and slow stretches together">Log</button>
+          <button type="button" data-chart-view="folded" aria-pressed="false" title="Fold quiet stretches, where no curve moves">Folded</button>
+        </div>
+        <div>
+          <p class="choice-legend">Legend</p>
+          <ul class="legend">
+            <li><svg width="34" height="14" aria-hidden="true"><line x1="1" x2="33" y1="7" y2="7" stroke="currentColor" stroke-width="2.4" /></svg> Solid: the real mechanism</li>
+            <li><svg width="34" height="14" aria-hidden="true"><line x1="1" x2="33" y1="7" y2="7" stroke="currentColor" stroke-width="2.4" stroke-dasharray="6 4" /></svg> Dashed: your steps, fitted</li>
+          </ul>
+        </div>
+      </aside>
     </div>
   </section>
-
-  <section class="pt-4" id="steps" aria-labelledby="stepsHeading">
-    <h2 class="h3" id="stepsHeading">Elementary steps</h2>
-    {% include "_elementary_reactions_table.html" %}
-    <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
-      <button class="btn btn-primary px-4" disabled id="plotButton" type="button">Plot</button>
-      <p class="small fw-semibold mb-0" id="plotScope" aria-live="polite"></p>
-    </div>
-    <p class="small text-secondary mt-2 mb-0">Plot fits your steps to all your runs and scores them; each new plot counts toward par.</p>
-    <div class="mt-3" id="hints">
-      <ul class="list-group mb-2" id="hintList" aria-live="polite"></ul>
-      <button class="btn btn-outline-secondary btn-sm" id="hintButton" type="button">Hint 1</button>
-      <button class="btn btn-outline-danger btn-sm" id="showAnswerButton" type="button">Show answer</button>
-    </div>
-  </section>
-
-  <section class="pt-4 pb-5" id="results" aria-labelledby="resultsHeading">
-    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-      <h2 class="h3 mb-0 me-auto" id="resultsHeading">Results</h2>
-      <div class="btn-group btn-group-sm" role="group" id="viewControl" aria-label="Which view of the results to show">
-        <input type="radio" class="btn-check" name="viewType" value="individual" autocomplete="off" id="button_to_view_individual" checked />
-        <label class="btn btn-outline-secondary" for="button_to_view_individual">Each species</label>
-        <input type="radio" class="btn-check" name="viewType" value="combined" autocomplete="off" id="button_to_view_combined" />
-        <label class="btn btn-outline-secondary" for="button_to_view_combined">All together</label>
-        <input type="radio" class="btn-check" name="viewType" value="info" autocomplete="off" id="button_to_view_info" />
-        <label class="btn btn-outline-secondary" for="button_to_view_info">Messages</label>
-      </div>
-      <div class="btn-group btn-group-sm chart-view" role="group" aria-label="Time axis of the result charts">
-        <button type="button" class="btn btn-outline-secondary active" data-chart-view="linear" aria-pressed="true" title="Time runs evenly">Linear</button>
-        <button type="button" class="btn btn-outline-secondary" data-chart-view="log" aria-pressed="false" title="Log time axis, to see fast and slow stretches together">Log</button>
-        <button type="button" class="btn btn-outline-secondary" data-chart-view="folded" aria-pressed="false" title="Fold quiet stretches, where no curve moves">Folded</button>
-      </div>
-    </div>
-    <div class="results-body">
-      <div class="results-placeholder" id="resultsPlaceholder">
-        <p class="mb-0">Plot your steps to compare them with your runs. Each try gets a tab here, with its score.</p>
-      </div>
-      <ul id="result_nav" class="nav nav-tabs" role="tablist"></ul>
-      <div id="result_panels" class="tab-content pt-3"></div>
-    </div>
-  </section>
-</div>
+</main>
 <div class="modal fade" id="answerModal" tabindex="-1" aria-labelledby="answerModalTitle" aria-hidden="true">
   <div class="modal-dialog">
     <div class="modal-content">
@@ -153,7 +192,7 @@
         <h2 class="modal-title fs-5" id="answerModalTitle">Show the answer?</h2>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
-      <div class="modal-body">This adds every true step to your table. You may want to try a hint first.</div>
+      <div class="modal-body">This adds every true step to your notebook, and the case then earns no stars. You may want to try a hint first.</div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Keep trying</button>
         <button type="button" class="btn btn-danger" id="confirmAnswerButton">Show answer</button>
@@ -171,8 +210,8 @@
       <div class="modal-body">
         <p>This forgets, in this browser:</p>
         <ul class="mb-2">
-          <li>every experiment run on this puzzle,</li>
-          <li>the plots counted toward par,</li>
+          <li>every run on this puzzle,</li>
+          <li>the submissions counted toward par,</li>
           <li>your best score and stars on it,</li>
           <li>your steps and hints on this page.</li>
         </ul>

@@ -407,3 +407,6 @@ $RECYCLE.BIN/
 results
 dump.rdb
 _site/
+
+# Lab render working files (art/README.md)
+art/build/
