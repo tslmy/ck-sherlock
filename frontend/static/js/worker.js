@@ -11,8 +11,9 @@
 
 const PYODIDE_VERSION = '314.0.8'
 const PYODIDE_URL = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`
-// The kernel, game/ and tabulate, zipped by the build.
-const CODE_URL = new URL('../../py/ckwatson.zip', self.location.href).href
+// The kernel, game/ and tabulate, zipped by the build. The worker's own ?v= covers
+// the zip too, so a fresh worker never runs old code.
+const CODE_URL = new URL('../../py/ckwatson.zip' + self.location.search, self.location.href).href
 
 const status = (text) => self.postMessage({ type: 'status', text })
 

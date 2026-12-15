@@ -6,6 +6,7 @@ browser. Every URL in the output is relative, so the site works from any
 folder, such as https://<user>.github.io/kinetective/.
 """
 
+import hashlib
 import json
 import shutil
 import sys
@@ -74,15 +75,60 @@ def puzzle_catalog() -> list[dict]:
     )
 
 
+def fingerprint(*paths: Path) -> str:
+    """A short hash of the files' contents, for a ?v= that changes when they do."""
+    digest = hashlib.sha256()
+    for path in paths:
+        digest.update(path.read_bytes())
+    return digest.hexdigest()[:10]
+
+
+def asset_urls(out: Path) -> dict[str, str]:
+    """
+    Each script and stylesheet the pages load, by its path in the site, with a
+    ?v= of its contents. Browsers keep GitHub Pages' files for ten minutes, so
+    without it a page fresh after a deploy can load scripts from before it, and
+    a new play.js calling an old lamp.js breaks the page. The worker's version
+    also covers the zipped simulation code it fetches.
+    """
+    urls = {}
+    for path in sorted((out / "static").rglob("*")):
+        if path.suffix in (".js", ".css"):
+            name = path.relative_to(out).as_posix()
+            urls[name] = f"{name}?v={fingerprint(path)}"
+    worker = out / "static" / "js" / "worker.js"
+    urls["static/js/worker.js"] = (
+        f"static/js/worker.js?v={fingerprint(worker, out / 'py' / 'ckwatson.zip')}"
+    )
+    return urls
+
+
+def import_map(urls: dict[str, str]) -> str:
+    """
+    An import map that sends every module, however it is imported, to its
+    versioned URL. Keys and values are relative to the page, like every URL here.
+    """
+    imports = {
+        f"./{name}": f"./{url}" for name, url in urls.items() if name.endswith(".js")
+    }
+    # "<\/" keeps a "</script>" in a path from ending the script element.
+    return json.dumps({"imports": imports}, indent=2).replace("</", "<\\/")
+
+
 def render_pages(out: Path) -> None:
     env = Environment(
         loader=FileSystemLoader(FRONTEND / "templates"),
         autoescape=select_autoescape(),
         keep_trailing_newline=True,
     )
+    urls = asset_urls(out)
     for page in ("index", "play"):
         html = env.get_template(f"{page}.html").render(
-            page=page, versions=VERSIONS, catalog=puzzle_catalog()
+            page=page,
+            versions=VERSIONS,
+            catalog=puzzle_catalog(),
+            asset=lambda name: urls[name],
+            import_map=import_map(urls),
         )
         (out / f"{page}.html").write_text(html)
 
@@ -109,16 +155,19 @@ def zip_simulation_code(out: Path) -> None:
     ]
     with zipfile.ZipFile(out / "py" / "ckwatson.zip", "w", zipfile.ZIP_DEFLATED) as z:
         for path, name in sorted(sources, key=lambda pair: str(pair[1])):
-            z.write(path, name.as_posix())
+            # A fixed date, so the zip, and its version, only change with the code.
+            info = zipfile.ZipInfo(name.as_posix(), date_time=(1980, 1, 1, 0, 0, 0))
+            z.writestr(info, path.read_bytes(), zipfile.ZIP_DEFLATED)
 
 
 def build(out: Path) -> None:
     if out.exists():
         shutil.rmtree(out)
     shutil.copytree(FRONTEND / "static", out / "static")
-    render_pages(out)
     copy_puzzles(out)
     zip_simulation_code(out)
+    # Last, so the pages can name each script and stylesheet by its contents.
+    render_pages(out)
     # GitHub Pages would otherwise run Jekyll, which skips some files.
     (out / ".nojekyll").touch()
 

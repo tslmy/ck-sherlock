@@ -115,7 +115,8 @@ const addElementaryReaction = () => {
 }
 
 // The simulator lives in a worker, which starts loading Python straight away.
-const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
+// import.meta.resolve follows the page's import map, to the worker's versioned URL.
+const worker = new Worker(import.meta.resolve('./worker.js'), { type: 'module' })
 worker.onmessage = (event) => {
   const { type, id, text, result, message } = event.data
   if (type === 'status') {

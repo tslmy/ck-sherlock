@@ -12,6 +12,11 @@
       var lit = lamp ? lamp === 'lit' : !matchMedia('(prefers-color-scheme: dark)').matches
       document.documentElement.setAttribute('data-bs-theme', lit ? 'light' : 'dark')
     </script>
+    <!-- Every module, imported from a page or another module, by a URL that
+         changes with its contents (see asset_urls in build.py). -->
+    <script type="importmap">
+{{ import_map | safe }}
+    </script>
     <title>{% block title %}{% endblock %} | Kinetective</title>
     <link
       rel="stylesheet"
@@ -26,7 +31,7 @@
     <meta name="theme-color" content="#ffffff" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/libre-caslon-text@{{ versions.caslon }}/400.css" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/libre-caslon-text@{{ versions.caslon }}/700.css" />
-    <link rel="stylesheet" href="static/css/site.css" />
+    <link rel="stylesheet" href="{{ asset('static/css/site.css') }}" />
     {% block head %}{% endblock %}
   </head>
   <body>
@@ -81,7 +86,7 @@
     ></script>
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@{{ versions.sortablejs }}/Sortable.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/cheet.js@{{ versions.cheet }}/cheet.min.js"></script>
-    <script type="module" src="static/js/lamp.js"></script>
+    <script type="module" src="{{ asset('static/js/lamp.js') }}"></script>
     {% block scripts %}{% endblock %}
   </body>
 </html>
