@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/caveat@{{ versions.caveat }}/700.css" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/courier-prime@{{ versions.courier }}/400.css" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/courier-prime@{{ versions.courier }}/700.css" />
-<link rel="stylesheet" href="static/css/lab.css" />
+<link rel="stylesheet" href="{{ asset('static/css/lab.css') }}" />
 {% endblock %}
 {% block skip %}<a class="skip-link" href="#steps">Skip to the notebook</a>{% endblock %}
 {% block content %}
@@ -230,5 +230,5 @@
 <script src="https://cdn.jsdelivr.net/npm/uplot@{{ versions.uplot }}/dist/uPlot.iife.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/driver.js@{{ versions.driverjs }}/dist/driver.js.iife.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@{{ versions.confetti }}/dist/confetti.browser.js"></script>
-<script type="module" src="static/js/play.js"></script>
+<script type="module" src="{{ asset('static/js/play.js') }}"></script>
 {% endblock %}
