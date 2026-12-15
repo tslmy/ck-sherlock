@@ -73,12 +73,14 @@ export function initHints (puzzle, showAnswer) {
   let shown = 0
   let answerShown = false
   const $hintButton = $('#hintButton')
+  // The sticky note's own words, keeping its small print.
+  const $label = $hintButton.find('.sticky-label').length ? $hintButton.find('.sticky-label') : $hintButton
   $hintButton.on('click', () => {
     const text = hintTexts(steps, readPlayerSteps())[shown]
-    $('#hintList').append($('<li class="list-group-item"></li>').text(text))
+    $('#hintList').append($('<li></li>').text(text))
     shown++
     if (shown === 3) $hintButton.prop('disabled', true)
-    $hintButton.text(shown === 3 ? 'No more hints' : `Hint ${shown + 1}`)
+    $label.text(shown === 3 ? 'No more hints' : `Hint ${shown + 1}`)
   })
   const modal = new bootstrap.Modal('#answerModal')
   $('#showAnswerButton').on('click', () => modal.show())

@@ -28,6 +28,11 @@ VERSIONS = {
     "driverjs": "1.14.0",
     "caslon": "5.3.1",
     "confetti": "1.9.4",
+    # Fonts of the lab on the play page, from Fontsource (all SIL Open Font License).
+    "atkinson": "5.3.1",
+    "jetbrains": "5.3.1",
+    "caveat": "5.3.1",
+    "courier": "5.3.1",
 }
 
 
